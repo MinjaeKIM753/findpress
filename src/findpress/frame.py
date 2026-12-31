@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import sys
 from ctypes import wintypes as w
+from typing import Callable
 
 COLOR = "#ff5c39"  # stands out on light and dark apps
 
@@ -87,22 +88,48 @@ def main(rect: tuple[int, int, int, int], note: str, seconds: float) -> int:
     root.withdraw()
     frame = Frame(root, root.winfo_fpixels("1i") / 96)
     frame.show(rect, note)
-    down = ctypes.WinDLL("user32").GetAsyncKeyState
-    down(1)
-    end, result = time.monotonic() + seconds, 0
+    end, clicks = time.monotonic() + seconds, []
+    hook = watch_clicks(clicks)
 
     def watch() -> None:
-        nonlocal result
-        if down(1) & 0x8001:
-            at = w.POINT()
-            ctypes.WinDLL("user32").GetCursorPos(ctypes.byref(at))
-            result = CLICKED if rect[0] <= at.x <= rect[2] and rect[1] <= at.y <= rect[3] else ELSEWHERE
-            root.destroy()
-        elif time.monotonic() > end:
+        if clicks or time.monotonic() > end:
             root.destroy()
         else:
             root.after(30, watch)
 
-    root.after(300, watch)
+    root.after(30, watch)
     root.mainloop()
-    return result
+    hook()
+    if not clicks:
+        return 0
+    x, y = clicks[0]
+    return CLICKED if rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3] else ELSEWHERE
+
+
+def watch_clicks(clicks: list) -> Callable[[], None]:
+    """Note where the left button goes down, in any app. Asking for the button's state misses quick taps.
+
+    Windows calls back while this thread handles its messages, which the tkinter loop does.
+    """
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    kind = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int, w.WPARAM, w.LPARAM)
+    u.SetWindowsHookExW.argtypes, u.SetWindowsHookExW.restype = [ctypes.c_int, kind, w.HINSTANCE, w.DWORD], w.HHOOK
+    u.CallNextHookEx.argtypes, u.CallNextHookEx.restype = [w.HHOOK, ctypes.c_int, w.WPARAM, w.LPARAM], ctypes.c_ssize_t
+    u.UnhookWindowsHookEx.argtypes = [w.HHOOK]
+
+    @kind
+    def on_mouse(code, message, info):
+        if code == 0 and message == 0x201:
+            at = ctypes.cast(info, ctypes.POINTER(w.POINT)).contents
+            clicks.append((at.x, at.y))
+        return u.CallNextHookEx(None, code, message, info)
+
+    k = ctypes.WinDLL("kernel32")
+    k.GetModuleHandleW.argtypes, k.GetModuleHandleW.restype = [w.LPCWSTR], w.HMODULE
+    handle = u.SetWindowsHookExW(14, on_mouse, k.GetModuleHandleW(None), 0)
+
+    def stop() -> None:
+        u.UnhookWindowsHookEx(handle)
+        on_mouse  # keeps the callback alive until here
+
+    return stop
