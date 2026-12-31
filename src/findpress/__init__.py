@@ -3,5 +3,5 @@
 from .commands import Command, from_tree
 from .search import search
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = ["Command", "from_tree", "search"]

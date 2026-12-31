@@ -1,0 +1,80 @@
+"""A frame around a button on the screen, with a short note beside it. It never takes the focus."""
+
+from __future__ import annotations
+
+COLOR = "#ff5c39"  # stands out on light and dark apps
+
+
+class Frame:
+    def __init__(self, root, scale: float):
+        import tkinter as tk
+        from tkinter import font
+
+        self.scale, self.job, self.root = scale, None, root
+        self.sides = [self._bare(tk.Toplevel(root)) for _ in range(4)]
+        for side in self.sides:
+            side.configure(bg=COLOR)
+        self.note = self._bare(tk.Toplevel(root))
+        self.label = tk.Label(self.note, bg=COLOR, fg="#1b1b1b", justify="left", wraplength=round(360 * scale),
+                              font=font.Font(root=root, family="Segoe UI", size=-round(14 * scale), weight="bold"),
+                              padx=round(10 * scale), pady=round(5 * scale))
+        self.label.pack()
+
+    @staticmethod
+    def _bare(window):
+        window.withdraw()
+        window.overrideredirect(True)
+        window.attributes("-topmost", True)
+        return window
+
+    def show(self, rect: tuple[int, int, int, int], note: str = "", ms: int = 0) -> None:
+        self.hide()
+        x0, y0, x1, y1 = rect
+        if x1 - x0 < 2 or y1 - y0 < 2:
+            return
+        t = round(3 * self.scale)
+        places = ((x0 - t, y0 - t, x1 - x0 + 2 * t, t), (x0 - t, y1, x1 - x0 + 2 * t, t),
+                  (x0 - t, y0, t, y1 - y0), (x1, y0, t, y1 - y0))
+        for side, (x, y, w, h) in zip(self.sides, places):
+            side.geometry(f"{w}x{h}+{x}+{y}")
+            side.deiconify()
+        if note:
+            self.label.configure(text=note)
+            self.note.update_idletasks()
+            tall = self.label.winfo_reqheight()
+            low = y1 + 2 * t + tall < self.root.winfo_screenheight()
+            self.note.geometry(f"+{x0 - t}+{y1 + 2 * t if low else y0 - 2 * t - tall}")
+            self.note.deiconify()
+        if ms:
+            self.job = self.root.after(ms, self.hide)
+
+    def hide(self) -> None:
+        if self.job:
+            self.root.after_cancel(self.job)
+            self.job = None
+        for window in (*self.sides, self.note):
+            window.withdraw()
+
+
+def main(rect: tuple[int, int, int, int], note: str, seconds: float) -> None:
+    """Show one frame, until the next mouse click or until time is up."""
+    import ctypes
+    import time
+    import tkinter as tk
+
+    root = tk.Tk()
+    root.withdraw()
+    frame = Frame(root, root.winfo_fpixels("1i") / 96)
+    frame.show(rect, note)
+    down = ctypes.WinDLL("user32").GetAsyncKeyState
+    down(1)
+    end = time.monotonic() + seconds
+
+    def watch() -> None:
+        if time.monotonic() > end or down(1) & 0x8001:
+            root.destroy()
+        else:
+            root.after(30, watch)
+
+    root.after(300, watch)
+    root.mainloop()

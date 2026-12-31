@@ -6,8 +6,9 @@ import pytest
 from findpress import from_tree, search
 from findpress.__main__ import main
 from findpress.app import ENGLISH, KOREAN, parse_hotkey, short_title
-from findpress.commands import clean
-from findpress.search import initials, suggest
+from findpress.commands import add_seen, clean
+from findpress.search import initials, shown_name, suggest
+from findpress.see import words_to_phrases
 
 FIX = Path(__file__).parent.parent / "fixtures"
 
@@ -83,7 +84,7 @@ def test_calculator_digit_by_its_face(calc):
 
 
 def test_every_named_calculator_button_is_its_own_best_match(calc):
-    for c in calc:
+    for c in (c for c in calc if not c.is_text):
         assert top(c.name, calc) == c.name
 
 
@@ -137,7 +138,10 @@ def test_clickable_web_parts_count_whatever_their_role():
                 node("Image", "Profile photo", press=True),
                 node("Group", "", node("Button", "Inner"), node("Text", "A long section"), press=True),
                 node("Group", "", node("Text", "Just text")))
-    assert [c.name for c in from_tree(page)] == ["7 days", "Profile photo", "Inner"]
+    commands = from_tree(page)
+    assert [c.name for c in commands if not c.is_text] == ["7 days", "Profile photo", "Inner"]
+    assert [c.name for c in commands if c.is_text] == ["A long section", "Just text"]
+    assert commands[0].click and not commands[1].click
 
 
 def test_page_comes_before_browser_in_suggestions():
@@ -149,7 +153,7 @@ def test_icons_without_a_name():
     page = node("Window", "w", node("Button", id="openNotifications", rect=(900, 0, 930, 30)),
                 node("Button", id="view_1012", rect=(900, 0, 930, 30)), rect=(0, 0, 1000, 900))
     first, second = from_tree(page)
-    assert (first.name, second.name) == ("open notifications", "icon, top right")
+    assert (first.name, second.name) == ("notifications", "icon, top right")
     assert first.unnamed and second.unnamed
     assert from_tree(page, korean=True)[1].name == "아이콘, 오른쪽 위"
     assert len(search("top right", [first, second])) == 2
@@ -162,3 +166,41 @@ def test_icons_without_a_name():
 ])
 def test_pasted_sentence_finds_the_button_it_names(editor, said, name):
     assert top(said, editor) == name
+
+
+@pytest.mark.parametrize("more, english, korean", [
+    ({"cls": "icon-trash"}, "delete", "삭제"), ({"id": "btnSettings"}, "settings", "설정"),
+    ({"name": "\U0001f514"}, "notifications", "알림"), ({"name": "\ue713"}, "settings", "설정"),
+])
+def test_icon_meaning(more, english, korean):
+    page = node("Window", "w", node("Button", **{"name": "", **more}))
+    assert from_tree(page)[0].name == english
+    icon = from_tree(page, korean=True)[0]
+    assert icon.name == korean and search(english, [icon]) and search(korean, [icon])
+
+
+def test_ocr_text_becomes_another_name():
+    window = (0, 0, 1000, 800)
+    page = node("Window", "w", node("Button", "Submit form", rect=(10, 10, 110, 40)),
+                node("Button", rect=(120, 10, 200, 40)), rect=window)
+    seen = [("Send message", (20, 15, 100, 35)), ("Buy ticket", (125, 15, 195, 35)), ("Rotate", (400, 400, 460, 420))]
+    commands = add_seen(from_tree(page), seen, window)
+    assert top("send message", commands) == "Submit form"
+    assert shown_name("send message", commands[0]) == "Send message (Submit form)"
+    assert top("buy ticket", commands) == "Buy ticket"
+    rotate = search("rotate", commands)[0]
+    assert rotate.role == "Seen" and rotate.click and rotate.rect == (400, 400, 460, 420)
+
+
+def test_same_name_is_told_apart_by_the_text_beside_it():
+    page = node("Window", "w", node("Text", "Invoice A", rect=(0, 0, 80, 30)), node("Button", "Remove", rect=(90, 0, 160, 30)),
+                node("Text", "Invoice B", rect=(200, 0, 280, 30)), node("Button", "Remove", rect=(290, 0, 360, 30)),
+                rect=(0, 0, 900, 900))
+    commands = from_tree(page)
+    assert search("remove invoice b", commands)[0].rect[0] == 290
+    assert search("remove invoice a", commands)[0].rect[0] == 90
+
+
+def test_ocr_line_is_cut_between_buttons():
+    line = [("Sign", 10, 0, 40, 20), ("out", 45, 0, 70, 20), ("Archive", 120, 0, 180, 20)]
+    assert [t for t, _ in words_to_phrases([line])] == ["Sign out", "Archive"]

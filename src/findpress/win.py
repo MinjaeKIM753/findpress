@@ -15,7 +15,7 @@ import threading
 import time
 from typing import Any, Iterator
 
-from .commands import Command, clean, from_tree
+from .commands import Command, add_seen, clean, from_tree
 
 ROLES = {
     50000: "Button", 50001: "Calendar", 50002: "CheckBox", 50003: "ComboBox", 50004: "Edit", 50005: "Hyperlink",
@@ -27,8 +27,8 @@ ROLES = {
     50035: "HeaderItem", 50036: "Table", 50037: "TitleBar", 50038: "Separator",
 }
 RECT, PROCESS, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED = 30001, 30002, 30003, 30005, 30006, 30010
-AUTOMATION_ID, HELP, OFFSCREEN, CAN_INVOKE = 30011, 30013, 30022, 30031
-INVOKE, EXPAND, SELECT, TOGGLE = 10000, 10005, 10010, 10015
+AUTOMATION_ID, HELP, OFFSCREEN, CLASS_NAME, CAN_INVOKE = 30011, 30013, 30022, 30012, 30031
+INVOKE, EXPAND, SELECT, TOGGLE, SCROLL_ITEM = 10000, 10005, 10010, 10015, 10017
 SUBTREE = 7
 MF_BYPOSITION, MF_GRAYED, MF_DISABLED, MF_SEPARATOR = 0x400, 0x1, 0x2, 0x800
 WM_COMMAND, GA_ROOT = 0x111, 2
@@ -72,6 +72,7 @@ def _user32() -> Any:
     u.SetForegroundWindow.argtypes = [w.HWND]
     u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
     u.EnumChildWindows.argtypes = [w.HWND, ctypes.c_void_p, w.LPARAM]
+    u.IsIconic.argtypes, u.ShowWindow.argtypes = [w.HWND], [w.HWND, ctypes.c_int]
     u.IsWindowVisible.argtypes = [w.HWND]
     u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
     u.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
@@ -84,15 +85,24 @@ def foreground() -> int:
 
 
 def windows() -> list[tuple[int, str]]:
-    """Visible top-level windows that have a title."""
+    """Visible top-level windows that have a title, front to back."""
     from ctypes import wintypes as w
+
+    dwm = ctypes.WinDLL("dwmapi")
+    dwm.DwmGetWindowAttribute.argtypes = [w.HWND, w.DWORD, ctypes.c_void_p, w.DWORD]
+
+    def hidden(hwnd: int) -> bool:
+        """Store apps keep suspended windows that count as visible."""
+        flag = ctypes.c_int(0)
+        dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(flag), 4)
+        return bool(flag.value)
 
     u, out = _user32(), []
 
     @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     def each(hwnd, _):
         buf = ctypes.create_unicode_buffer(512)
-        if u.IsWindowVisible(hwnd) and u.GetWindowTextW(hwnd, buf, 512):
+        if u.IsWindowVisible(hwnd) and u.GetWindowTextW(hwnd, buf, 512) and not hidden(hwnd):
             out.append((hwnd, buf.value))
         return True
 
@@ -169,7 +179,8 @@ def process_name(pid: int) -> str:
 def tree(hwnd: int) -> dict:
     uia, _ = _api()
     req = uia.CreateCacheRequest()
-    for prop in (RECT, PROCESS, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED, AUTOMATION_ID, HELP, OFFSCREEN, CAN_INVOKE):
+    for prop in (RECT, PROCESS, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED, AUTOMATION_ID, HELP, OFFSCREEN,
+                 CLASS_NAME, CAN_INVOKE):
         req.AddProperty(prop)
     req.TreeScope = SUBTREE
     seen, names = 0, {}
@@ -184,7 +195,7 @@ def tree(hwnd: int) -> dict:
         seen += 1
         r = el.CachedBoundingRectangle
         out = {
-            "id": el.CachedAutomationId or "", "rect": (r.left, r.top, r.right, r.bottom),
+            "id": el.CachedAutomationId or "", "cls": el.CachedClassName or "", "rect": (r.left, r.top, r.right, r.bottom),
             "press": bool(el.GetCachedPropertyValue(CAN_INVOKE)), "process": process(el.CachedProcessId),
             "role": ROLES.get(el.CachedControlType, "Custom"), "name": el.CachedName or "",
             "keys": el.CachedAcceleratorKey or "", "help": el.CachedHelpText or "",
@@ -264,15 +275,31 @@ def reads(hwnd: int) -> Iterator[list[Command]]:
     """
     now = _read_once(hwnd)
     yield now
-    if not has_web(hwnd):
-        return
     start, same = time.monotonic(), 0
-    while time.monotonic() - start < 6 and (same < 2 or time.monotonic() - start < 1.5):
+    while has_web(hwnd) and time.monotonic() - start < 6 and (same < 2 or time.monotonic() - start < 1.5):
         time.sleep(0.2)
         last, now = now, _read_once(hwnd)
         same = same + 1 if len(now) == len(last) else 0
         if not same:
             yield now
+    with_text = seen_too(hwnd, now)
+    if with_text is not now:
+        yield with_text
+
+
+def seen_too(hwnd: int, commands: list[Command]) -> list[Command]:
+    """The same list with the text OCR sees in the window. Unchanged if OCR is missing."""
+    from ctypes import wintypes as w
+
+    try:
+        from . import see
+
+        found = see.phrases(hwnd)
+    except (ImportError, OSError, RuntimeError):
+        return commands
+    r = w.RECT()
+    ctypes.WinDLL("user32").GetWindowRect(w.HWND(hwnd), ctypes.byref(r))
+    return add_seen(commands, found, (r.left, r.top, r.right, r.bottom)) if found else commands
 
 
 def read(hwnd: int) -> list[Command]:
@@ -280,12 +307,14 @@ def read(hwnd: int) -> list[Command]:
     return last
 
 
-def press(cmd: Command) -> str:
+def press(cmd: Command, hwnd: int = 0) -> str:
     """Press it and say how. Tries what the control offers before using the mouse."""
     if isinstance(cmd.ref, tuple):
-        _, hwnd, item = cmd.ref
-        _user32().PostMessageW(hwnd, WM_COMMAND, item, 0)
+        _, owner, item = cmd.ref
+        _user32().PostMessageW(owner, WM_COMMAND, item, 0)
         return "menu"
+    if cmd.click:
+        return click(cmd, hwnd)
     _, mod = _api()
     el = cmd.ref
     if cmd.role == "Edit":
@@ -301,16 +330,68 @@ def press(cmd: Command) -> str:
         if found:
             getattr(found.QueryInterface(iface), act)()
             return how
-    r = el.CurrentBoundingRectangle
-    if r.right <= r.left or r.bottom <= r.top or el.CurrentIsOffscreen:
+    return click(cmd, hwnd)
+
+
+def where_is(cmd: Command) -> tuple[int, int, int, int]:
+    """Its place on the screen now, after scrolling it into view. Four zeros if it has none."""
+    if cmd.ref is None:
+        return cmd.rect
+    if isinstance(cmd.ref, tuple):
+        return 0, 0, 0, 0
+    _, mod = _api()
+    try:
+        if cmd.ref.CurrentIsOffscreen:
+            scroll = cmd.ref.GetCurrentPattern(SCROLL_ITEM)
+            if scroll:
+                scroll.QueryInterface(mod.IUIAutomationScrollItemPattern).ScrollIntoView()
+                time.sleep(0.4)
+        if cmd.ref.CurrentIsOffscreen:
+            return 0, 0, 0, 0
+        r = cmd.ref.CurrentBoundingRectangle
+        return r.left, r.top, r.right, r.bottom
+    except OSError:  # the app closed or redrew that part
+        return cmd.rect
+
+
+def click(cmd: Command, hwnd: int = 0) -> str:
+    from ctypes import wintypes as w
+
+    x0, y0, x1, y1 = where_is(cmd)
+    if x1 <= x0 or y1 <= y0:
         raise RuntimeError(f"{cmd.name!r} cannot be pressed: it is not on screen and offers no action")
-    u = _user32()
-    u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+    u, at, before = _user32(), w.POINT((x0 + x1) // 2, (y0 + y1) // 2), w.POINT()
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [w.POINT], w.HWND
+    if hwnd and u.GetAncestor(u.WindowFromPoint(at), GA_ROOT) != hwnd:
+        raise RuntimeError(f"{cmd.name!r} was not clicked: another window covers it")
+    u.GetCursorPos(ctypes.byref(before))
+    u.SetCursorPos(at.x, at.y)
     u.mouse_event(2, 0, 0, 0, 0)
     u.mouse_event(4, 0, 0, 0, 0)
+    time.sleep(0.05)
+    u.SetCursorPos(before.x, before.y)
     return "click"
 
 
-def focus(hwnd: int) -> None:
-    _user32().SetForegroundWindow(hwnd)
-    time.sleep(0.05)
+def focus(hwnd: int) -> bool:
+    """Bring a window to the front."""
+    u = _user32()
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)
+    for _ in range(3):
+        u.SetForegroundWindow(hwnd)
+        time.sleep(0.05)
+        if foreground() == hwnd:
+            return True
+        # Windows lets only the program that got the last input do this. Send a key that means nothing.
+        u.keybd_event(0xE8, 0, 0, 0)
+        u.keybd_event(0xE8, 0, 2, 0)
+    return False
+
+
+def dpi_aware() -> None:
+    """Work in real pixels, or positions are off on scaled screens."""
+    try:
+        ctypes.WinDLL("user32").SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except (AttributeError, OSError):
+        pass

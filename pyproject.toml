@@ -4,16 +4,24 @@ build-backend = "hatchling.build"
 
 [project]
 name = "findpress"
-version = "0.3.0"
+version = "0.4.0"
 description = "Press any button in any Windows app by typing its name."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
 authors = [{ name = "Minjae Kim" }]
 keywords = ["command-palette", "windows", "ui-automation", "keyboard", "accessibility", "productivity"]
-dependencies = ["comtypes>=1.4; sys_platform == 'win32'"]
+dependencies = [
+  "comtypes>=1.4; sys_platform == 'win32'",
+  "winrt-runtime>=4; sys_platform == 'win32' and python_version >= '3.11'",
+  "winrt-Windows.Media.Ocr; sys_platform == 'win32' and python_version >= '3.11'",
+  "winrt-Windows.Graphics.Imaging; sys_platform == 'win32' and python_version >= '3.11'",
+  "winrt-Windows.Storage.Streams; sys_platform == 'win32' and python_version >= '3.11'",
+  "winrt-Windows.Globalization; sys_platform == 'win32' and python_version >= '3.11'",
+]
 
 [project.optional-dependencies]
+mcp = ["mcp>=2,<3; python_version >= '3.11'"]
 dev = ["pytest>=7"]
 
 [project.scripts]

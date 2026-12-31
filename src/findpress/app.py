@@ -11,13 +11,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import win
 from .commands import Command
-from .search import search, suggest
+from .frame import Frame
+from .search import search, shown_name, suggest
 
 DARK = {"bg": "#1f1f1f", "row": "#333333", "key": "#3d3d3d", "line": "#383838", "fg": "#f3f3f3", "dim": "#a6a6a6",
         "hit": "#76b9ed"}
 LIGHT = {"bg": "#fbfbfb", "row": "#ededed", "key": "#e2e2e2", "line": "#e3e3e3", "fg": "#1b1b1b", "dim": "#666666",
          "hit": "#0067c0"}
-FRAME = "#ff5c39"  # the frame around a button, meant to stand out on any app
 FONT = "Segoe UI"  # Windows fills in Malgun Gothic for Korean
 WIDTH, TOP, ROW_H, FOOT_H = 460, 4, 28, 26
 SHOW_MS = 4000  # how long "show me where" keeps the frame on screen
@@ -27,7 +27,7 @@ ENGLISH = {
     "unreadable": "Could not read this window", "show": "show where", "press": "press", "close": "close", "off": "off now",
     "count": "{n} found", "Button": "button", "SplitButton": "button", "MenuItem": "menu", "TabItem": "tab",
     "CheckBox": "checkbox", "RadioButton": "option", "ComboBox": "list", "Hyperlink": "link", "ListItem": "item",
-    "TreeItem": "item", "Edit": "text box",
+    "TreeItem": "item", "Edit": "text box", "Text": "text", "Seen": "text", "Group": "button", "Image": "image",
 }
 KOREAN = {
     "hint": "{app}의 버튼과 메뉴 찾기", "app": "이 앱", "reading": "창을 읽는 중", "none": "이 앱에 그런 이름이 없습니다",
@@ -35,6 +35,7 @@ KOREAN = {
     "press": "누르기", "close": "닫기", "off": "지금은 꺼짐", "count": "{n}개", "Button": "버튼",
     "SplitButton": "버튼", "MenuItem": "메뉴", "TabItem": "탭", "CheckBox": "체크박스", "RadioButton": "선택 항목",
     "ComboBox": "목록", "Hyperlink": "링크", "ListItem": "항목", "TreeItem": "항목", "Edit": "입력칸",
+    "Text": "글자", "Seen": "글자", "Group": "버튼", "Image": "이미지",
 }
 MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
 DEFAULT_HOTKEYS = ("ctrl+alt+/", "ctrl+alt+k", "ctrl+alt+f9")  # the first one no other app holds
@@ -116,12 +117,7 @@ class Palette:
         top.pack(fill="x", padx=self.px(14), pady=self.px(9))
         self.where.pack(side="right", padx=(self.px(8), 0))
         self.entry.pack(side="left", fill="x", expand=True)
-        self.frame = [tk.Toplevel(root) for _ in range(4)]  # the four sides of the frame drawn around a button
-        for side in self.frame:
-            side.withdraw()
-            side.overrideredirect(True)
-            side.attributes("-topmost", True)
-        self.unframe_job = None
+        self.frame = Frame(root, self.scale)
         self.canvas.pack()
         self.canvas.bind("<Motion>", self.hover)
         self.canvas.bind("<Button-1>", lambda e: self.run(self.row_at(e.y)))
@@ -152,6 +148,8 @@ class Palette:
                 self.commands, self.error = data[1], data[2]
                 self.process = most_common(c.process for c in self.commands) or self.process
                 self.refresh(chosen)
+            elif kind == "frame":
+                self.frame.show(data[0], data[1], SHOW_MS)
             elif kind == "ready":
                 self.hotkey = data[0]
                 print(f"findpress is running. Press {data[0]} in any app. Ctrl+C here to quit.", flush=True)
@@ -171,8 +169,6 @@ class Palette:
         self.canvas.configure(bg=c["bg"])
         self.top.configure(bg=c["bg"])
         self.where.configure(bg=c["bg"], fg=c["dim"])
-        for side in self.frame:
-            side.configure(bg=FRAME)
         self.entry.configure(bg=c["bg"], fg=c["fg"], insertbackground=c["hit"])
         self.hint.configure(bg=c["bg"], fg=c["dim"])
 
@@ -180,7 +176,7 @@ class Palette:
         self.turn += 1
         turn, self.hwnd, self.commands, self.error = self.turn, hwnd, None, ""
         self.app, self.process = short_title(win.title(hwnd)), win.app_name(hwnd)
-        self.unframe()
+        self.frame.hide()
 
         def job() -> None:
             try:
@@ -211,7 +207,7 @@ class Palette:
 
     def close(self) -> None:
         self.turn += 1
-        self.unframe()
+        self.frame.hide()
         self.root.withdraw()
 
     def move(self, step: int) -> None:
@@ -242,32 +238,22 @@ class Palette:
         self.draw()
 
     def outline(self, cmd: Command) -> None:
-        """Draw a frame around the button on the screen."""
-        x0, y0, x1, y1 = cmd.rect
-        if cmd.offscreen or x1 - x0 < 2 or y1 - y0 < 2:
-            self.unframe()
-            return
-        t = self.px(3)
-        sides = ((x0 - t, y0 - t, x1 - x0 + 2 * t, t), (x0 - t, y1, x1 - x0 + 2 * t, t),
-                 (x0 - t, y0, t, y1 - y0), (x1, y0, t, y1 - y0))
-        for side, (x, y, w, h) in zip(self.frame, sides):
-            side.geometry(f"{w}x{h}+{x}+{y}")
-            side.deiconify()
-
-    def unframe(self) -> None:
-        if self.unframe_job:
-            self.root.after_cancel(self.unframe_job)
-            self.unframe_job = None
-        for side in self.frame:
-            side.withdraw()
+        if cmd.offscreen:
+            self.frame.hide()
+        else:
+            self.frame.show(cmd.rect)
 
     def show(self) -> str:
         """Close the palette and leave the frame up for a moment, without pressing anything."""
         if self.hits:
-            cmd = self.hits[self.at]
+            cmd, hwnd = self.hits[self.at], self.hwnd
             self.close()
-            self.outline(cmd)
-            self.unframe_job = self.root.after(SHOW_MS, self.unframe)
+
+            def job() -> None:
+                win.focus(hwnd)
+                self.events.put(("frame", win.where_is(cmd), cmd.name))
+
+            self.pool.submit(job)
         return "break"
 
     def fit(self, text: str, font, room: int) -> str:
@@ -287,7 +273,7 @@ class Palette:
         if self.hits and self.root.winfo_viewable() and (self.text.get().strip() or self.at):
             self.outline(self.hits[self.at])
         else:
-            self.unframe()
+            self.frame.hide()
         cv.delete("all")
         cv.create_line(0, 0, self.width, 0, fill=c["line"])
         for i, cmd in enumerate(self.hits):
@@ -307,7 +293,7 @@ class Palette:
             cv.create_text(x, middle, text=does, anchor="w", fill=c["dim"], font=self.small)
             x += self.small.measure(does) + px(10)
         if self.commands:
-            cv.create_text(self.width - px(14), middle, text=w["count"].format(n=len(self.commands)), anchor="e",
+            cv.create_text(self.width - px(14), middle, text=w["count"].format(n=sum(not c.is_text for c in self.commands)), anchor="e",
                            fill=c["dim"], font=self.small)
         cv.configure(height=y + px(FOOT_H))
 
@@ -330,7 +316,7 @@ class Palette:
             self.draw_key(key, right - self.small.measure(key) - px(10), middle)
             right -= self.small.measure(key) + px(13)
         side = self.words["off"] if not cmd.enabled else (
-            " \u203a ".join(cmd.where) or self.words.get(cmd.role, ""))
+            cmd.near or " \u203a ".join(cmd.where) or self.words.get(cmd.role, ""))
         if cmd.process and cmd.process != self.process:
             side = f"{cmd.process}  {side}"
         if side:
@@ -338,7 +324,7 @@ class Palette:
             right -= px(6) if keys else 0
             cv.create_text(right, middle, text=side, anchor="e", fill=c["dim"], font=self.small)
             right -= self.small.measure(side)
-        x, name = px(16), self.fit(cmd.name, self.mid, right - px(28))
+        x, name = px(16), self.fit(shown_name(self.text.get(), cmd), self.mid, right - px(28))
         typed = " ".join(self.text.get().lower().split())
         at = name.lower().find(typed) if typed else -1
         parts = [(name, False)] if at < 0 else [
@@ -359,7 +345,7 @@ class Palette:
         def job() -> None:
             try:
                 win.focus(hwnd)
-                win.press(cmd)
+                win.press(cmd, hwnd)
             except Exception as e:
                 print(f"findpress: could not press {cmd.name!r}: {e}")
 
@@ -369,8 +355,4 @@ class Palette:
 def main(hotkey: str | None = None) -> None:
     hotkeys = (hotkey,) if hotkey else DEFAULT_HOTKEYS
     parse_hotkey(hotkeys[0])
-    try:
-        ctypes.WinDLL("user32").SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
-    except (AttributeError, OSError):
-        pass
     Palette(*hotkeys).root.mainloop()

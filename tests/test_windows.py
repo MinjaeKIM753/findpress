@@ -179,11 +179,11 @@ def test_frame_is_drawn_around_the_button(form):
         p.open(form[0])
         assert pump(p.root, lambda: p.commands, 5)
         p.text.set("send")
-        assert pump(p.root, lambda: p.frame[0].winfo_viewable(), 3)
+        assert pump(p.root, lambda: p.frame.sides[0].winfo_viewable(), 3)
         x0, y0, x1, y1 = p.hits[0].rect
-        assert p.frame[2].winfo_rootx() < x0 and p.frame[3].winfo_rootx() == x1
+        assert p.frame.sides[2].winfo_rootx() < x0 and p.frame.sides[3].winfo_rootx() == x1
         p.show()
-        p.root.update()
-        assert not p.root.winfo_viewable() and p.frame[0].winfo_viewable()
+        assert not p.root.winfo_viewable()
+        assert pump(p.root, lambda: p.frame.sides[0].winfo_viewable(), 3)
     finally:
         p.root.destroy()

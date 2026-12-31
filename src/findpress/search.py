@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from .commands import Command
+from .commands import Command, squeeze
 
 CHOSEONG = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"
 
@@ -21,7 +21,7 @@ PAIRS = [
 ]
 
 # Rows of files and links should not bury real buttons.
-ROLE_COST = {"ListItem": 12, "TreeItem": 12, "Hyperlink": 8, "Edit": 6}
+ROLE_COST = {"Text": 20, "Seen": 20, "ListItem": 12, "TreeItem": 12, "Hyperlink": 8, "Edit": 6}
 
 
 def norm(text: str) -> str:
@@ -54,6 +54,9 @@ def _score(q: str, text: str) -> int:
         if short.replace(" ", "").startswith(packed):
             return 75
         return 60 if packed in short.replace(" ", "") else 0
+    # OCR and page authors do not agree with people on where spaces go.
+    if len(q) > 3 and squeeze(q) and squeeze(q) in squeeze(text):
+        return 62
     words = re.findall(r"\w+", text)
     if len(q) > 1 and "".join(w[0] for w in words).startswith(q):
         return 55
@@ -81,7 +84,7 @@ def score(query: str, cmd: Command) -> int:
         best = max([best] + [_score(t, name) - 25 for t in _translations(q)])
     words = q.split()
     if best < 60 and len(words) > 1:  # "file export": every word must hit the name or the place
-        place = [norm(w) for w in cmd.where]
+        place = [norm(w) for w in (*cmd.where, cmd.near) if w]
         hits = [max([_score(w, name)] + [_score(w, p) - 20 for p in place]) for w in words]
         if min(hits) > 0 and any(_score(w, name) for w in words):
             best = max(best, sum(hits) // len(hits) - 10)
@@ -105,6 +108,15 @@ def mentioned(text: str, commands: list[Command]) -> list[tuple[int, int, Comman
         if re.search(r"(?<!\w)" + re.escape(name) + end, q):
             out.append((len(name) - ROLE_COST.get(c.role, 0) // 4, i, c))
     return out
+
+
+def shown_name(query: str, cmd: Command) -> str:
+    """The name that made it match. An app can call a button 'Submit form' and draw 'Send' on it."""
+    q = norm(query)
+    if not q or _score(q, norm(cmd.name)):
+        return cmd.name
+    best = max(cmd.aliases, key=lambda a: _score(q, norm(a)), default="")
+    return f"{best} ({cmd.name})" if best and _score(q, norm(best)) else cmd.name
 
 
 def search(query: str, commands: list[Command], limit: int = 8) -> list[Command]:
