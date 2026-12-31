@@ -74,7 +74,7 @@ This lists each open app with how many things can be pressed, what share of its 
 | Kind of app | What is found |
 |---|---|
 | Classic Windows apps | buttons, and every menu item even while the menu is closed |
-| Chrome, Edge | browser buttons and the page: links, buttons, clickable text and images, frames, shadow DOM |
+| Chrome (Edge is built the same way, not measured yet) | browser buttons and the page: links, buttons, clickable text and images, frames, shadow DOM |
 | Electron apps | same as a web page |
 | Newer apps with their own menus | buttons; menu items only while the menu is open |
 | Games, and pages drawn on a canvas | nothing, they expose no buttons |
