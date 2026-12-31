@@ -1,0 +1,219 @@
+"""Read a live window and press things in it. Windows only.
+
+UI Automation is asked for the whole window in one cached call. Asking element
+by element costs a round trip to the other app for every property.
+Classic menu bars are read straight from the menu handle, so their items are
+found without opening the menu.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import sys
+import threading
+import time
+from typing import Any
+
+from .commands import Command, clean, from_tree
+
+ROLES = {
+    50000: "Button", 50001: "Calendar", 50002: "CheckBox", 50003: "ComboBox", 50004: "Edit", 50005: "Hyperlink",
+    50006: "Image", 50007: "ListItem", 50008: "List", 50009: "Menu", 50010: "MenuBar", 50011: "MenuItem",
+    50012: "ProgressBar", 50013: "RadioButton", 50014: "ScrollBar", 50015: "Slider", 50016: "Spinner",
+    50017: "StatusBar", 50018: "Tab", 50019: "TabItem", 50020: "Text", 50021: "ToolBar", 50022: "ToolTip",
+    50023: "Tree", 50024: "TreeItem", 50025: "Custom", 50026: "Group", 50027: "Thumb", 50028: "DataGrid",
+    50029: "DataItem", 50030: "Document", 50031: "SplitButton", 50032: "Window", 50033: "Pane", 50034: "Header",
+    50035: "HeaderItem", 50036: "Table", 50037: "TitleBar", 50038: "Separator",
+}
+RECT, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED, HELP, OFFSCREEN = 30001, 30003, 30005, 30006, 30010, 30013, 30022
+INVOKE, EXPAND, SELECT, TOGGLE = 10000, 10005, 10010, 10015
+SUBTREE = 7
+MF_BYPOSITION, MF_GRAYED, MF_DISABLED, MF_SEPARATOR = 0x400, 0x1, 0x2, 0x800
+WM_COMMAND, GA_ROOT = 0x111, 2
+MAX_NODES = 8000
+
+_local = threading.local()
+
+
+def _api() -> tuple[Any, Any]:
+    """(IUIAutomation, its generated module), one per thread."""
+    if sys.platform != "win32":
+        raise RuntimeError("Reading a live window needs Windows.")
+    if not hasattr(_local, "uia"):
+        sys.coinit_flags = 0  # multithreaded: elements read in one thread are pressed in another
+        import comtypes
+        import comtypes.client
+
+        comtypes.CoInitializeEx(comtypes.COINIT_MULTITHREADED)
+        comtypes.client.GetModule("UIAutomationCore.dll")
+        from comtypes.gen import UIAutomationClient as mod
+
+        _local.uia = comtypes.CoCreateInstance(
+            mod.CUIAutomation._reg_clsid_, interface=mod.IUIAutomation, clsctx=comtypes.CLSCTX_INPROC_SERVER)
+        _local.mod = mod
+    return _local.uia, _local.mod
+
+
+def _user32() -> Any:
+    from ctypes import wintypes as w
+
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.GetForegroundWindow.restype = w.HWND
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [w.HWND, w.UINT], w.HWND
+    u.GetMenu.argtypes, u.GetMenu.restype = [w.HWND], w.HMENU
+    u.GetSubMenu.argtypes, u.GetSubMenu.restype = [w.HMENU, ctypes.c_int], w.HMENU
+    u.GetMenuItemCount.argtypes = [w.HMENU]
+    u.GetMenuItemID.argtypes, u.GetMenuItemID.restype = [w.HMENU, ctypes.c_int], w.UINT
+    u.GetMenuState.argtypes, u.GetMenuState.restype = [w.HMENU, w.UINT, w.UINT], w.UINT
+    u.GetMenuStringW.argtypes = [w.HMENU, w.UINT, w.LPWSTR, ctypes.c_int, w.UINT]
+    u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    u.SetForegroundWindow.argtypes = [w.HWND]
+    u.IsWindowVisible.argtypes = [w.HWND]
+    u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    u.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+    return u
+
+
+def foreground() -> int:
+    u = _user32()
+    return u.GetAncestor(u.GetForegroundWindow(), GA_ROOT) or 0
+
+
+def windows() -> list[tuple[int, str]]:
+    """Visible top-level windows that have a title."""
+    from ctypes import wintypes as w
+
+    u, out = _user32(), []
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def each(hwnd, _):
+        buf = ctypes.create_unicode_buffer(512)
+        if u.IsWindowVisible(hwnd) and u.GetWindowTextW(hwnd, buf, 512):
+            out.append((hwnd, buf.value))
+        return True
+
+    u.EnumWindows(each, 0)
+    return out
+
+
+def find_window(title: str) -> int:
+    for hwnd, text in windows():
+        if title.lower() in text.lower():
+            return hwnd
+    raise LookupError(f"no window with {title!r} in its title")
+
+
+def app_name(hwnd: int) -> str:
+    """'notepad.exe'. Says which app a window is without showing its title."""
+    from ctypes import wintypes as w
+
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = w.HANDLE
+    k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    pid = w.DWORD()
+    _user32().GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    handle = k.OpenProcess(0x1000, False, pid.value)
+    if not handle:
+        return "?"
+    buf, size = ctypes.create_unicode_buffer(1024), w.DWORD(1024)
+    ok = k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size))
+    k.CloseHandle(handle)
+    return os.path.basename(buf.value) if ok else "?"
+
+
+def tree(hwnd: int) -> dict:
+    uia, _ = _api()
+    req = uia.CreateCacheRequest()
+    for prop in (RECT, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED, HELP, OFFSCREEN):
+        req.AddProperty(prop)
+    req.TreeScope = SUBTREE
+    seen = 0
+
+    def node(el: Any) -> dict:
+        nonlocal seen
+        seen += 1
+        out = {
+            "role": ROLES.get(el.CachedControlType, "Custom"), "name": el.CachedName or "",
+            "keys": el.CachedAcceleratorKey or "", "help": el.CachedHelpText or "",
+            "enabled": bool(el.CachedIsEnabled), "offscreen": bool(el.CachedIsOffscreen), "ref": el, "children": [],
+        }
+        kids = el.GetCachedChildren()
+        if kids:
+            for i in range(kids.Length):
+                if seen >= MAX_NODES:
+                    break
+                out["children"].append(node(kids.GetElement(i)))
+        return out
+
+    return node(uia.ElementFromHandleBuildCache(hwnd, req))
+
+
+def menu_commands(hwnd: int) -> list[Command]:
+    """Every item of a classic menu bar, submenus included."""
+    u, out = _user32(), []
+
+    def walk(menu: Any, where: tuple[str, ...], depth: int) -> None:
+        for i in range(max(u.GetMenuItemCount(menu), 0)):
+            state = u.GetMenuState(menu, i, MF_BYPOSITION)
+            sub = u.GetSubMenu(menu, i)
+            buf = ctypes.create_unicode_buffer(256)
+            u.GetMenuStringW(menu, i, buf, 256, MF_BYPOSITION)
+            name = clean(buf.value)
+            if not name:
+                continue
+            if sub:
+                if depth < 6:
+                    walk(sub, (*where, name), depth + 1)
+            elif not state & MF_SEPARATOR:
+                keys = buf.value.split("\t")[1] if "\t" in buf.value else ""
+                out.append(Command(name, "MenuItem", where, keys=keys, enabled=not state & (MF_GRAYED | MF_DISABLED),
+                                   ref=("menu", hwnd, u.GetMenuItemID(menu, i))))
+
+    bar = u.GetMenu(hwnd)
+    if bar:
+        walk(bar, (), 0)
+    return out
+
+
+def read(hwnd: int) -> list[Command]:
+    menu = menu_commands(hwnd)
+    known = {(c.name, c.where) for c in menu}
+    return menu + [c for c in from_tree(tree(hwnd)) if (c.name, c.where) not in known]
+
+
+def press(cmd: Command) -> str:
+    """Press it and say how. Tries what the control offers before using the mouse."""
+    if isinstance(cmd.ref, tuple):
+        _, hwnd, item = cmd.ref
+        _user32().PostMessageW(hwnd, WM_COMMAND, item, 0)
+        return "menu"
+    _, mod = _api()
+    el = cmd.ref
+    if cmd.role == "Edit":
+        el.SetFocus()
+        return "focus"
+    for how, pid, iface, act in (
+        ("invoke", INVOKE, mod.IUIAutomationInvokePattern, "Invoke"),
+        ("toggle", TOGGLE, mod.IUIAutomationTogglePattern, "Toggle"),
+        ("select", SELECT, mod.IUIAutomationSelectionItemPattern, "Select"),
+        ("expand", EXPAND, mod.IUIAutomationExpandCollapsePattern, "Expand"),
+    ):
+        found = el.GetCurrentPattern(pid)
+        if found:
+            getattr(found.QueryInterface(iface), act)()
+            return how
+    r = el.CurrentBoundingRectangle
+    if r.right <= r.left or r.bottom <= r.top or el.CurrentIsOffscreen:
+        raise RuntimeError(f"{cmd.name!r} cannot be pressed: it is not on screen and offers no action")
+    u = _user32()
+    u.SetCursorPos((r.left + r.right) // 2, (r.top + r.bottom) // 2)
+    u.mouse_event(2, 0, 0, 0, 0)
+    u.mouse_event(4, 0, 0, 0, 0)
+    return "click"
+
+
+def focus(hwnd: int) -> None:
+    _user32().SetForegroundWindow(hwnd)
+    time.sleep(0.05)

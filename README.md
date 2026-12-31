@@ -1,0 +1,71 @@
+<p align="center"><img src="header.png" width="820" alt="findpress: press Ctrl+Alt+Space in any Windows app, type export, and Enter presses File, Export as PDF. No mouse, no AI, no network."></p>
+
+> **Early prototype.** Search is tested on a real Calculator capture. Reading and pressing in live Windows apps has not been tried yet, so expect rough edges.
+
+Editors like VS Code have a command palette. findpress aims to bring one to every other Windows app. It reads the buttons and menus the app already exposes to screen readers, so the app needs no plugin.
+
+## Try it
+
+```
+pip install git+https://github.com/MinjaeKIM753/findpress
+findpress
+```
+
+| Key | What it does |
+|---|---|
+| `Ctrl+Alt+Space` | open the palette over the current app (change it with `--hotkey win+k`) |
+| type | search buttons, menus, tabs and checkboxes |
+| `↑` `↓` | choose |
+| `Enter` | press it |
+| `Esc` | close |
+
+## What you can type
+
+| You type | It finds | Why |
+|---|---|---|
+| `export` | File > Export as PDF | name |
+| `file pdf` | File > Export as PDF | place + name |
+| `expand` | an icon with no label | its tooltip |
+| `percent` | 백분율 | common commands work in English and Korean |
+| `ㅂㅂㅇ` | 백분율 | Korean initials |
+
+Buttons that are switched off are shown greyed out and cannot be pressed.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Current window] -->|UI Automation, one call| C[List of commands]
+  A -->|classic menu bar| C
+  C --> D[Search as you type]
+  D -->|Enter| E[Invoke, toggle, select or expand]
+  E -.->|if the control offers none| F[Mouse click]
+```
+
+Everything stays on your PC. There is no model and no network call.
+
+## Which apps work
+
+```
+findpress check
+```
+
+This lists each open app with how many things can be pressed, what share of its buttons have a name, and how long reading took. It prints app names and counts, never window titles.
+
+| Known limit | Reason |
+|---|---|
+| Games and custom-drawn apps | they expose no buttons |
+| Items inside a closed modern menu | they do not exist until the menu opens; classic menu bars are fine |
+| Apps running as administrator | run findpress as administrator too |
+
+## Development
+
+```
+pip install -e ".[dev]"
+pytest
+findpress find export --file fixtures/editor_synthetic.json
+```
+
+Search runs on any OS. The tests that open a real window and press its controls run on Windows only.
+
+MIT

@@ -1,0 +1,104 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from findpress import from_tree, search
+from findpress.__main__ import main
+from findpress.app import parse_hotkey
+from findpress.commands import clean
+from findpress.search import initials
+
+FIX = Path(__file__).parent.parent / "fixtures"
+
+
+def load(name):
+    return from_tree(json.loads((FIX / name).read_text(encoding="utf-8")))
+
+
+def top(query, commands):
+    hits = search(query, commands)
+    return hits[0].name if hits else None
+
+
+@pytest.fixture(scope="module")
+def editor():
+    return load("editor_synthetic.json")
+
+
+@pytest.fixture(scope="module")
+def calc():
+    return load("calculator_real.json")
+
+
+def test_clean():
+    assert clean("&Save As...\tCtrl+S") == "Save As"
+    assert clean("R&&D") == "R&D"
+    assert clean(None) == ""
+
+
+def test_finds_menu_item_with_its_place(editor):
+    hit = search("export", editor)[0]
+    assert hit.name == "Export as PDF"
+    assert hit.where == ("File",)
+
+
+def test_two_words_use_the_place(editor):
+    assert top("file pdf", editor) == "Export as PDF"
+    assert top("export pdf", editor) == "Export as PDF"
+
+
+def test_files_do_not_bury_buttons(editor):
+    names = [c.name for c in search("export", editor)]
+    assert names[-1] == "export-notes.txt" and len(names) == 3
+
+
+def test_unnamed_button_uses_its_tooltip(editor):
+    assert top("expand", editor) == "Expand all"
+
+
+def test_disabled_is_listed_but_marked(editor):
+    hit = search("undo", editor)[0]
+    assert not hit.enabled
+
+
+def test_no_match_is_empty(editor):
+    assert search("zebra", editor) == []
+    assert search("", editor) == []
+
+
+# A real Korean Windows Calculator capture.
+def test_calculator_korean(calc):
+    assert top("백분율", calc) == "백분율"
+    assert top("ㅂㅂㅇ", calc) == "백분율"
+
+
+def test_calculator_from_english(calc):
+    assert top("percent", calc) == "백분율"
+
+
+def test_calculator_digit_by_its_face(calc):
+    assert top("0", calc) == "공"
+    assert top("CE", calc) == "입력 지우기"
+
+
+def test_every_named_calculator_button_is_its_own_best_match(calc):
+    for c in calc:
+        assert top(c.name, calc) == c.name
+
+
+def test_initials():
+    assert initials("내보내기") == "ㄴㅂㄴㄱ"
+
+
+def test_hotkey():
+    assert parse_hotkey("ctrl+alt+space") == (3, 0x20)
+    assert parse_hotkey("Win+K") == (8, ord("K"))
+    for bad in ("space", "ctrl+", "hyper+k", "ctrl+가"):
+        with pytest.raises(ValueError):
+            parse_hotkey(bad)
+
+
+def test_cli_find(capsys):
+    assert main(["find", "pdf", "--file", str(FIX / "editor_synthetic.json")]) == 0
+    assert "File > Export as PDF" in capsys.readouterr().out

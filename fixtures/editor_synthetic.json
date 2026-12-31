@@ -1,0 +1,5 @@
+{"role":"Window","name":"Report - Editor","children":[
+ {"role":"MenuBar","name":"","children":[{"role":"MenuItem","name":"File","children":[
+  {"role":"MenuItem","name":"&Open...","keys":"Ctrl+O"},{"role":"MenuItem","name":"Save &As..."},{"role":"MenuItem","name":"Export as PDF..."},{"role":"MenuItem","name":"Export images"},{"role":"MenuItem","name":"Print","keys":"Ctrl+P"}]}]},
+ {"role":"ToolBar","name":"Format","children":[{"role":"Button","name":"Bold","keys":"Ctrl+B"},{"role":"Button","name":"","help":"Expand all"},{"role":"Button","name":"Undo","enabled":false}]},
+ {"role":"List","name":"Files","children":[{"role":"ListItem","name":"export-notes.txt"}]}]}

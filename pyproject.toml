@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "findpress"
+version = "0.1.0"
+description = "Press any button in any Windows app by typing its name."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.9"
+authors = [{ name = "Minjae Kim" }]
+keywords = ["command-palette", "windows", "ui-automation", "keyboard", "accessibility", "productivity"]
+dependencies = ["comtypes>=1.4; sys_platform == 'win32'"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+findpress = "findpress.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/MinjaeKIM753/findpress"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
