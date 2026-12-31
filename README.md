@@ -6,9 +6,10 @@ Editors like VS Code have a command palette. findpress aims to bring one to ever
 
 ## Try it
 
-```
-pip install git+https://github.com/MinjaeKIM753/findpress
-findpress
+```powershell
+python -m venv $HOME\findpress-env
+& $HOME\findpress-env\Scripts\pip install git+https://github.com/MinjaeKIM753/findpress
+& $HOME\findpress-env\Scripts\findpress
 ```
 
 | Key | What it does |
@@ -31,19 +32,27 @@ The Windows key finds apps, files and settings. findpress finds the buttons insi
 
 <p align="center"><img src="mcp.png" width="640" alt="An app window with many buttons. An orange frame surrounds the button Start free trial, with the note: Step 1. Click here to start the trial."></p>
 
-```
-pip install "findpress[mcp] @ git+https://github.com/MinjaeKIM753/findpress"
-claude mcp add findpress -- findpress mcp
+Install it in a folder of its own. The MCP library needs newer packages than some web projects accept, so do not mix them. Needs Python 3.11 or newer. In PowerShell:
+
+```powershell
+python -m venv $HOME\findpress-env
+& $HOME\findpress-env\Scripts\pip install "findpress[mcp] @ git+https://github.com/MinjaeKIM753/findpress"
 ```
 
-<details><summary>Claude Desktop and other apps</summary>
+**Claude Desktop:** Settings > Developer > Edit Config, add this with your own user name, then quit and reopen the app.
 
 ```json
-{ "mcpServers": { "findpress": { "command": "findpress", "args": ["mcp"] } } }
+{
+  "mcpServers": {
+    "findpress": {
+      "command": "C:\\Users\\YOU\\findpress-env\\Scripts\\findpress.exe",
+      "args": ["mcp"]
+    }
+  }
+}
 ```
 
-If the app cannot find `findpress`, use the full path that `where findpress` prints.
-</details>
+**Claude Code:** `claude mcp add findpress -- $HOME\findpress-env\Scripts\findpress.exe mcp`
 
 | Tool | What the AI gets |
 |---|---|

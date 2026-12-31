@@ -263,3 +263,24 @@ def test_frame_is_drawn_around_the_button(form):
         assert pump(p.root, lambda: p.frame.sides[0].winfo_viewable(), 3)
     finally:
         p.root.destroy()
+
+
+def test_mcp_over_stdio(hard):
+    """The way an AI app really starts it: as a separate program."""
+    pytest.importorskip("mcp")
+    import asyncio
+    import shutil
+
+    from mcp import Client, StdioServerParameters, stdio_client
+
+    exe = shutil.which("findpress")
+    assert exe
+
+    async def talk():
+        async with Client(stdio_client(StdioServerParameters(command=exe, args=["mcp"]))) as client:
+            found = (await client.call_tool("buttons", {"window": "hard test", "find": "Archive"})).content[0].text
+            assert "Archive" in found
+            shown = await client.call_tool("show", {"id": found.splitlines()[1].split()[0], "note": "여기"})
+            assert shown.content[0].text == "Framed Archive."
+
+    asyncio.run(talk())
