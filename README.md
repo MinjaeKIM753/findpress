@@ -1,6 +1,6 @@
 <p align="center"><img src="header.png" width="820" alt="findpress: press Ctrl+Alt+/ in any Windows app, type export, and Enter presses File, Export as PDF. No mouse, no AI, no network."></p>
 
-> **Early prototype.** On Windows, CI presses real buttons in a test window and in a Chrome page, and an Electron app was read by hand. Few everyday apps have been tried yet, so expect rough edges.
+> **Early prototype.** Tested on Windows in CI with a desktop window, Chrome and an Electron app. Few everyday apps have been tried yet, so expect rough edges.
 
 Editors like VS Code have a command palette. findpress aims to bring one to every other Windows app. It reads the buttons and menus the app already exposes to screen readers, so the app needs no plugin.
 
@@ -25,13 +25,59 @@ findpress
 
 The Windows key finds apps, files and settings. findpress finds the buttons inside the app you already have open.
 
-## An AI told you to click something?
+## Let an AI point at it
 
-Paste the sentence. findpress finds the button it names and draws a frame around it.
+"Click Settings, then the gear." Where? With the MCP server, the AI you already use draws a frame around the button on your real screen. **It points, you click.**
 
-<p align="center"><img src="where.png" width="640" alt="A Korean sentence saying to click the button API 및 서비스 사용 설정 is pasted into the palette. The palette lists that one button and an orange frame marks it on the web page in Chrome."></p>
+<p align="center"><img src="mcp.png" width="640" alt="An app window with many buttons. An orange frame surrounds the button Start free trial, with the note: Step 1. Click here to start the trial."></p>
 
-No AI is used here either. It looks for button names inside the sentence.
+```
+pip install "findpress[mcp] @ git+https://github.com/MinjaeKIM753/findpress"
+claude mcp add findpress -- findpress mcp
+```
+
+<details><summary>Claude Desktop and other apps</summary>
+
+```json
+{ "mcpServers": { "findpress": { "command": "findpress", "args": ["mcp"] } } }
+```
+
+If the app cannot find `findpress`, use the full path that `where findpress` prints.
+</details>
+
+| Tool | What the AI gets |
+|---|---|
+| `windows` | titles of open windows |
+| `buttons` | names of the buttons in one window |
+| `icons` | small pictures of the buttons that have no name, and nothing else on the screen |
+| `show` | nothing, it draws the frame |
+| `press` | only with `findpress mcp --allow-press` |
+
+What a tool returns goes to the AI app you connected. The palette on its own sends nothing anywhere.
+
+**Without an AI app:** paste the sentence into the palette, and it finds the button that the sentence names.
+
+<p align="center"><img src="where.png" width="560" alt="A Korean sentence saying to click the button API 및 서비스 사용 설정 is pasted into the palette. The palette lists that one button and an orange frame marks it on the web page in Chrome."></p>
+
+## Buttons that lie about their name
+
+What an app reports is often not what you see. [This page](tests/hard/index.html) collects 22 such buttons. Each is searched by what a person sees, pressed, and the page says which one was really hit.
+
+| | pressed the right one |
+|---|---|
+| Reported names only (0.3) | 10 of 22 |
+| Now (0.4) | **20 of 22** |
+
+| On screen | What the app reports | How it is found |
+|---|---|---|
+| Start free trial | `cta-primary-7f3` | reads the text with the OCR built into Windows |
+| Buy ticket, drawn as a picture | nothing | same |
+| Rotate canvas, on a canvas | nothing | same |
+| a trash can | class `icon-trash` | icon dictionary, so `delete` finds it |
+| 🔔 | 🔔 | icon dictionary, so `notifications` finds it |
+| two buttons called Remove | Remove, Remove | the text beside each: `remove invoice b` |
+| clickable text | plain text | a real mouse click on the words |
+| a bare drawing | nothing | the 2 it misses. Over MCP the AI looks at the picture |
 
 ## What you can type
 
@@ -56,12 +102,13 @@ flowchart LR
   A[Current window] -->|UI Automation, one call| C[List of commands]
   A -->|classic menu bar| C
   A -->|web page, asked again until complete| C
+  A -->|OCR of the window| C
   C --> D[Search as you type]
   D -->|Enter| E[Invoke, toggle, select or expand]
   E -.->|if the control offers none| F[Mouse click]
 ```
 
-Everything stays on your PC. There is no model and no network call.
+Everything stays on your PC. The palette uses no AI and makes no network call.
 
 ## Which apps work
 
@@ -77,14 +124,21 @@ This lists each open app with how many things can be pressed, what share of its 
 | Chrome (Edge is built the same way, not measured yet) | browser buttons and the page: links, buttons, clickable text and images, frames, shadow DOM |
 | Electron apps | same as a web page |
 | Newer apps with their own menus | buttons; menu items only while the menu is open |
-| Games, and pages drawn on a canvas | nothing, they expose no buttons |
+| Games, and pages drawn on a canvas | text that OCR can read, no icons |
 | Apps running as administrator | nothing, unless findpress runs as administrator too |
 
 Browsers describe a page only after someone asks. The first list can hold just the browser's own buttons, and the page follows in about a second.
 
 ## Similar tools
 
-[Fluent Search](https://fluentsearch.net) is a full Windows search app whose [in-window search](https://www.fluentsearch.net/docs/Search%20apps/In-window%20search) also finds and clicks buttons in the current app. findpress does only that one job, in a small codebase you can read. It also matches Korean initials and common commands across English and Korean.
+| | Finds by | Needs an AI | Points on your screen |
+|---|---|---|---|
+| **findpress** | reported names, OCR, icon names | optional | yes |
+| [Fluent Search](https://www.fluentsearch.net/docs/Search%20apps/In-window%20search) | reported names | no | previews the result |
+| [screen-mcp-overlay](https://github.com/abdallah913/screen-mcp-overlay) | reported names, OCR | yes | yes |
+| [clicky-windows](https://github.com/AbhishekVulla/clicky-windows) | a vision model guesses from a screenshot | yes | yes |
+
+Taken from their own documentation on 2026-12-31, not from a side by side test.
 
 ## Development
 

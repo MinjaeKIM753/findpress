@@ -70,6 +70,7 @@ def _user32() -> Any:
     u.GetMenuStringW.argtypes = [w.HMENU, w.UINT, w.LPWSTR, ctypes.c_int, w.UINT]
     u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
     u.SetForegroundWindow.argtypes = [w.HWND]
+    u.GetWindowLongW.argtypes = [w.HWND, ctypes.c_int]
     u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
     u.EnumChildWindows.argtypes = [w.HWND, ctypes.c_void_p, w.LPARAM]
     u.IsIconic.argtypes, u.ShowWindow.argtypes = [w.HWND], [w.HWND, ctypes.c_int]
@@ -102,7 +103,8 @@ def windows() -> list[tuple[int, str]]:
     @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     def each(hwnd, _):
         buf = ctypes.create_unicode_buffer(512)
-        if u.IsWindowVisible(hwnd) and u.GetWindowTextW(hwnd, buf, 512) and not hidden(hwnd):
+        ours = u.GetWindowLongW(hwnd, -20) & 0x20  # click-through windows, such as our own frame
+        if u.IsWindowVisible(hwnd) and not ours and u.GetWindowTextW(hwnd, buf, 512) and not hidden(hwnd):
             out.append((hwnd, buf.value))
         return True
 

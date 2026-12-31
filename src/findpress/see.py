@@ -114,11 +114,17 @@ def _engine():
     return OcrEngine.try_create_from_user_profile_languages()
 
 
-def available() -> bool:
+def language() -> str:
+    """Language OCR reads here, such as 'ko'. Empty if this PC cannot do OCR."""
     try:
-        return _engine() is not None
+        engine = _engine()
     except ImportError:
-        return False
+        return ""
+    return engine.recognizer_language.language_tag if engine else ""
+
+
+def available() -> bool:
+    return bool(language())
 
 
 def phrases(hwnd: int) -> list[tuple[str, tuple[int, int, int, int]]]:
