@@ -19,6 +19,5 @@ jobs:
           cat "$env:APPDATA\Claude\claude_desktop_config.json"
           findpress check
       - run: uv run --python 3.13 --with ".[mcp]" --with pillow python tests/demo/record.py https://github.com/MinjaeKIM753/leakcut leakcut
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: {name: demo, path: "demo.*"}
+      - run: |
+          python -c "import base64;d=base64.b64encode(open('demo.gif','rb').read()).decode();print('IMG-START');[print('IMG:'+d[i:i+4000]) for i in range(0,len(d),4000)]"

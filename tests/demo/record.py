@@ -53,7 +53,7 @@ async def guide():
         for name, note in STEPS:
             found = (await c.call_tool("buttons", {"window": WINDOW, "find": name})).content[0].text
             print(found, flush=True)
-            line = next(x for x in found.splitlines()[1:] if f" {name} [" in x or x.split(" ", 1)[1].split(" [")[0].endswith(name))
+            line = found.splitlines()[1]  # its first answer
             seen.clear()
 
             def later():
