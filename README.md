@@ -24,16 +24,18 @@ You need [uv](https://docs.astral.sh/uv/) (`winget install astral-sh.uv`). It ke
 
 ```powershell
 uv tool install --python 3.13 "findpress[mcp] @ git+https://github.com/MinjaeKIM753/findpress"
-findpress connect
+& "$(uv tool dir --bin)\findpress" connect
 ```
 
-`findpress connect` adds findpress to the Claude desktop app. Quit the app when it asks, open it again, and try:
+The second line adds findpress to the Claude desktop app. Quit the app when it asks, open it again, and try:
 
 > Where is the button to turn on dark mode? Show me with findpress.
 
 It adds one entry to the app's settings file, keeps your other servers, and leaves a backup beside it.
 
 <details><summary>Claude Code, other AI apps, or without uv</summary>
+
+To type just `findpress`, run `uv tool update-shell` once and open a new terminal.
 
 **Claude Code:** `claude mcp add findpress -- findpress mcp`
 
@@ -178,6 +180,7 @@ From their own documentation on 2027-01-01, not from a side by side test. screen
 
 - Windows only. Apps running as administrator are invisible unless findpress runs as administrator too.
 - An icon with no name is sent to the AI as a small picture. The search box can only list it by its place, such as `top right`.
+- Some apps show nothing to other programs. The OP.GG desktop app is one: its taskbar icon is found, the buttons inside are not.
 - A signed-in Google Cloud console, games and remote desktops have not been measured.
 
 ## Development
