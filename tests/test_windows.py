@@ -60,3 +60,53 @@ def test_palette_window_builds():
     p = Palette("ctrl+alt+shift+f9")
     p.root.update()
     p.root.destroy()
+
+
+def tap(*keys):
+    import ctypes
+
+    u = ctypes.WinDLL("user32")
+    for k in keys:
+        u.keybd_event(k, 0, 0, 0)
+        time.sleep(0.02)
+    for k in reversed(keys):
+        u.keybd_event(k, 0, 2, 0)
+        time.sleep(0.02)
+
+
+def pump(root, until, seconds=8):
+    end = time.time() + seconds
+    while time.time() < end:
+        root.update()
+        if until():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_hotkey_type_enter(form):
+    """The whole thing: hotkey, palette on screen, type, Enter, button pressed."""
+    from findpress import win
+    from findpress.app import Palette
+
+    hwnd, log = form
+    before = log.read_text(encoding="utf-8-sig").count("button") if log.exists() else 0
+    p = Palette("ctrl+alt+shift+f8")
+    try:
+        pump(p.root, lambda: False, 0.5)
+        win.focus(hwnd)
+        assert pump(p.root, lambda: win.foreground() == hwnd, 3), "form is not in front"
+        tap(0x11, 0x12, 0x10, 0x77)
+        assert pump(p.root, p.root.winfo_viewable, 3), "palette did not open"
+        pump(p.root, lambda: False, 1)
+        assert p.root.winfo_viewable(), "palette opened and closed by itself"
+        assert pump(p.root, lambda: p.commands, 5), f"window was not read: {p.error}"
+        for c in "SEND":
+            tap(ord(c))
+        assert pump(p.root, lambda: p.text.get() == "send", 3), f"typed text did not arrive: {p.text.get()!r}"
+        tap(0x0D)
+        assert pump(p.root, lambda: log.exists() and
+                    log.read_text(encoding="utf-8-sig").count("button") > before, 5), "button was not pressed"
+        assert not p.root.winfo_viewable()
+    finally:
+        p.root.destroy()
