@@ -316,6 +316,8 @@ def press(cmd: Command, hwnd: int = 0) -> str:
     if cmd.click:
         return click(cmd, hwnd)
     _, mod = _api()
+    from comtypes import COMError
+
     el = cmd.ref
     if cmd.role == "Edit":
         el.SetFocus()
@@ -326,10 +328,13 @@ def press(cmd: Command, hwnd: int = 0) -> str:
         ("select", SELECT, mod.IUIAutomationSelectionItemPattern, "Select"),
         ("expand", EXPAND, mod.IUIAutomationExpandCollapsePattern, "Expand"),
     ):
-        found = el.GetCurrentPattern(pid)
-        if found:
-            getattr(found.QueryInterface(iface), act)()
-            return how
+        try:
+            found = el.GetCurrentPattern(pid)
+            if found:
+                getattr(found.QueryInterface(iface), act)()
+                return how
+        except COMError:  # it offers the action and then refuses it
+            continue
     return click(cmd, hwnd)
 
 
@@ -340,6 +345,8 @@ def where_is(cmd: Command) -> tuple[int, int, int, int]:
     if isinstance(cmd.ref, tuple):
         return 0, 0, 0, 0
     _, mod = _api()
+    from comtypes import COMError
+
     try:
         if cmd.ref.CurrentIsOffscreen:
             scroll = cmd.ref.GetCurrentPattern(SCROLL_ITEM)
@@ -350,7 +357,7 @@ def where_is(cmd: Command) -> tuple[int, int, int, int]:
             return 0, 0, 0, 0
         r = cmd.ref.CurrentBoundingRectangle
         return r.left, r.top, r.right, r.bottom
-    except OSError:  # the app closed or redrew that part
+    except (COMError, OSError):  # the app closed or redrew that part
         return cmd.rect
 
 

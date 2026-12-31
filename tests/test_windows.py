@@ -229,7 +229,10 @@ def test_hard_buttons(hard):
     for target, query in CASES.items():
         hits, before, got = search(query, commands), win.title(hard), None
         if hits:
-            win.press(hits[0], hard)
+            try:
+                win.press(hits[0], hard)
+            except RuntimeError as e:
+                got = str(e)
         for _ in range(8):
             time.sleep(0.1)
             now = win.title(hard)
@@ -237,8 +240,9 @@ def test_hard_buttons(hard):
                 got = now.split()[1]
                 break
         if got != target:
-            missed.append(target)
-    assert set(missed) <= NEED_EYES
+            missed.append((target, hits[0].label if hits else None, got))
+    print(missed)
+    assert {m[0] for m in missed} <= NEED_EYES, missed
 
 
 def test_frame_is_drawn_around_the_button(form):
