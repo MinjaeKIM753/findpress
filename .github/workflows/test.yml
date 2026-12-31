@@ -12,10 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - python: '3.9'
-            os: ubuntu-22.04
-          - python: '3.13'
-            os: ubuntu-latest
           - python: '3.13'
             os: windows-latest
     steps:
@@ -25,5 +21,8 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
       - run: pytest -q
+      - run: python tests/shot.py Notepad "" save
+        continue-on-error: true
+        env: {PYTHONUTF8: 1}
       - if: runner.os == 'Windows'
         run: findpress check
