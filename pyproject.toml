@@ -5,12 +5,12 @@ build-backend = "hatchling.build"
 [project]
 name = "findpress"
 version = "0.5.0"
-description = "Press any button in any Windows app by typing its name."
+description = "Shows you where the button is, in any Windows app. For AI assistants (MCP) and as a button search box."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.9"
 authors = [{ name = "Minjae Kim" }]
-keywords = ["command-palette", "windows", "ui-automation", "keyboard", "accessibility", "productivity"]
+keywords = ["mcp", "windows", "ui-automation", "command-palette", "accessibility", "ocr"]
 dependencies = [
   "comtypes>=1.4; sys_platform == 'win32'",
   "winrt-runtime>=4; sys_platform == 'win32' and python_version >= '3.11'",
