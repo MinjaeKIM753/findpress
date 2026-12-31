@@ -7,7 +7,7 @@ import tempfile
 import threading
 import time
 
-from PIL import ImageGrab
+from PIL import ImageDraw, ImageGrab
 
 from findpress import win
 
@@ -18,7 +18,12 @@ shots, live = [], True
 
 def film(start):
     while live:
-        shots.append((time.monotonic() - start, ImageGrab.grab().convert("RGB")))
+        picture = ImageGrab.grab(include_layered_windows=True).convert("RGB")
+        at = (ctypes.c_long * 2)()
+        ctypes.WinDLL("user32").GetCursorPos(at)
+        arrow = [(0, 0), (0, 21), (5, 16), (9, 24), (12, 22), (9, 15), (15, 15)]
+        ImageDraw.Draw(picture).polygon([(at[0] + x, at[1] + y) for x, y in arrow], fill="white", outline="black")
+        shots.append((time.monotonic() - start, picture))
         time.sleep(0.12)
 
 
