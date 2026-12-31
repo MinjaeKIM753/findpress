@@ -13,7 +13,7 @@ import os
 import sys
 import threading
 import time
-from typing import Any
+from typing import Any, Iterator
 
 from .commands import Command, clean, from_tree
 
@@ -26,7 +26,8 @@ ROLES = {
     50029: "DataItem", 50030: "Document", 50031: "SplitButton", 50032: "Window", 50033: "Pane", 50034: "Header",
     50035: "HeaderItem", 50036: "Table", 50037: "TitleBar", 50038: "Separator",
 }
-RECT, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED, HELP, OFFSCREEN = 30001, 30003, 30005, 30006, 30010, 30013, 30022
+RECT, PROCESS, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED = 30001, 30002, 30003, 30005, 30006, 30010
+AUTOMATION_ID, HELP, OFFSCREEN, CAN_INVOKE = 30011, 30013, 30022, 30031
 INVOKE, EXPAND, SELECT, TOGGLE = 10000, 10005, 10010, 10015
 SUBTREE = 7
 MF_BYPOSITION, MF_GRAYED, MF_DISABLED, MF_SEPARATOR = 0x400, 0x1, 0x2, 0x800
@@ -69,6 +70,8 @@ def _user32() -> Any:
     u.GetMenuStringW.argtypes = [w.HMENU, w.UINT, w.LPWSTR, ctypes.c_int, w.UINT]
     u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
     u.SetForegroundWindow.argtypes = [w.HWND]
+    u.GetClassNameW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    u.EnumChildWindows.argtypes = [w.HWND, ctypes.c_void_p, w.LPARAM]
     u.IsWindowVisible.argtypes = [w.HWND]
     u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
     u.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
@@ -142,13 +145,19 @@ def app_name(hwnd: int) -> str:
     """'notepad.exe'. Says which app a window is without showing its title."""
     from ctypes import wintypes as w
 
+    pid = w.DWORD()
+    _user32().GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return process_name(pid.value)
+
+
+def process_name(pid: int) -> str:
+    from ctypes import wintypes as w
+
     k = ctypes.WinDLL("kernel32")
     k.OpenProcess.restype = w.HANDLE
     k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
     k.CloseHandle.argtypes = [w.HANDLE]
-    pid = w.DWORD()
-    _user32().GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-    handle = k.OpenProcess(0x1000, False, pid.value)
+    handle = k.OpenProcess(0x1000, False, pid)
     if not handle:
         return "?"
     buf, size = ctypes.create_unicode_buffer(1024), w.DWORD(1024)
@@ -160,15 +169,23 @@ def app_name(hwnd: int) -> str:
 def tree(hwnd: int) -> dict:
     uia, _ = _api()
     req = uia.CreateCacheRequest()
-    for prop in (RECT, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED, HELP, OFFSCREEN):
+    for prop in (RECT, PROCESS, CONTROL_TYPE, NAME, ACCELERATOR, ENABLED, AUTOMATION_ID, HELP, OFFSCREEN, CAN_INVOKE):
         req.AddProperty(prop)
     req.TreeScope = SUBTREE
-    seen = 0
+    seen, names = 0, {}
+
+    def process(pid: int) -> str:
+        if pid not in names:
+            names[pid] = process_name(pid)
+        return names[pid]
 
     def node(el: Any) -> dict:
         nonlocal seen
         seen += 1
+        r = el.CachedBoundingRectangle
         out = {
+            "id": el.CachedAutomationId or "", "rect": (r.left, r.top, r.right, r.bottom),
+            "press": bool(el.GetCachedPropertyValue(CAN_INVOKE)), "process": process(el.CachedProcessId),
             "role": ROLES.get(el.CachedControlType, "Custom"), "name": el.CachedName or "",
             "keys": el.CachedAcceleratorKey or "", "help": el.CachedHelpText or "",
             "enabled": bool(el.CachedIsEnabled), "offscreen": bool(el.CachedIsOffscreen), "ref": el, "children": [],
@@ -211,10 +228,56 @@ def menu_commands(hwnd: int) -> list[Command]:
     return out
 
 
-def read(hwnd: int) -> list[Command]:
-    menu = menu_commands(hwnd)
+def has_web(hwnd: int) -> bool:
+    """Browsers, Electron apps and apps with a web view inside."""
+    from ctypes import wintypes as w
+
+    u, found = _user32(), []
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def each(child, _):
+        buf = ctypes.create_unicode_buffer(64)
+        u.GetClassNameW(child, buf, 64)
+        if buf.value.startswith(("Chrome_", "Mozilla")):
+            found.append(child)
+        return not found
+
+    each(hwnd, 0)
+    if not found:
+        u.EnumChildWindows(hwnd, each, 0)
+    return bool(found)
+
+
+def _read_once(hwnd: int) -> list[Command]:
+    menu, app = menu_commands(hwnd), app_name(hwnd)
+    for c in menu:
+        c.process = app
     known = {(c.name, c.where) for c in menu}
-    return menu + [c for c in from_tree(tree(hwnd)) if (c.name, c.where) not in known]
+    return menu + [c for c in from_tree(tree(hwnd), language() == 0x12) if (c.name, c.where) not in known]
+
+
+def reads(hwnd: int) -> Iterator[list[Command]]:
+    """The list of commands, then longer ones as they come in.
+
+    Browsers and Electron apps describe a page only after somebody asks, so the
+    first answer has just the window frame. Keep asking until it stops growing.
+    """
+    now = _read_once(hwnd)
+    yield now
+    if not has_web(hwnd):
+        return
+    start, same = time.monotonic(), 0
+    while time.monotonic() - start < 6 and (same < 2 or time.monotonic() - start < 1.5):
+        time.sleep(0.2)
+        last, now = now, _read_once(hwnd)
+        same = same + 1 if len(now) == len(last) else 0
+        if not same:
+            yield now
+
+
+def read(hwnd: int) -> list[Command]:
+    *_, last = reads(hwnd)
+    return last
 
 
 def press(cmd: Command) -> str:

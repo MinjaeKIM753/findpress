@@ -43,9 +43,9 @@ def main(argv: list[str] | None = None) -> int:
             for hwnd, _ in win.windows():
                 start = time.perf_counter()
                 try:
-                    root = win.tree(hwnd)
-                    n = len(from_tree(root)) + len(win.menu_commands(hwnd))
-                    named = _named(root)
+                    commands = win.read(hwnd)
+                    n = len(commands)
+                    named = f"{100 * sum(not c.unnamed for c in commands) // n}%" if n else "none"
                 except Exception as e:
                     print(f"{win.app_name(hwnd):<28}{type(e).__name__:>9}")
                     continue
@@ -69,19 +69,6 @@ def main(argv: list[str] | None = None) -> int:
     for c in hits:
         print("  ".join(x for x in (c.label, c.keys, "" if c.enabled else "(off)") if x))
     return 0
-
-
-def _named(root: dict) -> str:
-    """Share of buttons that have a name. Unnamed ones cannot be found by typing."""
-    total = named = 0
-    todo = [root]
-    while todo:
-        n = todo.pop()
-        todo += n["children"]
-        if n["role"] in ("Button", "SplitButton", "MenuItem", "TabItem", "CheckBox"):
-            total += 1
-            named += bool(from_tree({**n, "children": [c for c in n["children"] if c["role"] == "Text"]}))
-    return f"{100 * named // total}%" if total else "none"
 
 
 if __name__ == "__main__":

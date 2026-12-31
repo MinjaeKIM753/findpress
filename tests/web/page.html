@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>findpress web test</title>
+<style>body{font:16px sans-serif}.i{display:inline-block;width:32px;height:32px;background:#88c}</style>
+<h1>API 및 서비스</h1>
+<button onclick="hit('enable')">API 및 서비스 사용 설정</button>
+<button aria-label="기본 메뉴" onclick="hit('aria')"><svg width="20" height="20"><rect width="20" height="20"/></svg></button>
+<button title="Cloud Shell 활성화" onclick="hit('title')"><svg width="20" height="20"><circle cx="10" cy="10" r="9"/></svg></button>
+<button id="openNotifications" onclick="hit('noname')"><svg width="20" height="20"><path d="M0 0L20 20"/></svg></button>
+<div class="i" onclick="hit('div')">7일</div>
+<div role="button" tabindex="0" onclick="hit('role')">나중에 알림</div>
+<div tabindex="0" onclick="hit('tabdiv')">프로젝트 선택</div>
+<img alt="프로필 사진" width="32" height="32" onclick="hit('img')" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>">
+<input placeholder="리소스 검색"><select aria-label="기간"><option>7일<option>30일</select>
+<div role="tab" tabindex="0" onclick="hit('tab')">개요</div><div role="menuitem" tabindex="0">세부정보</div>
+<x-shadow></x-shadow><iframe srcdoc="<button>안쪽 프레임 버튼</button>"></iframe>
+<table id="t"></table>
+<script>
+function hit(n){document.title='hit '+n+' findpress web test'}
+customElements.define('x-shadow',class extends HTMLElement{connectedCallback(){this.attachShadow({mode:'open'}).innerHTML='<button>그림자 버튼</button>'}});
+let h='';for(let i=0;i<60;i++)h+=`<tr><td><a href="#${i}">Service ${i} API</a><td>-`;t.innerHTML=h;
+</script></html>

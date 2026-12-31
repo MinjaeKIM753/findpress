@@ -127,3 +127,63 @@ def test_hotkey_held_by_another_app(capsys):
     finally:
         u.UnregisterHotKey(None, 7)
         p.root.destroy()
+
+
+CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+
+
+@pytest.fixture(scope="module")
+def page(tmp_path_factory):
+    from findpress import win
+
+    if not Path(CHROME).exists():
+        pytest.skip("no Chrome")
+    url = (Path(__file__).parent / "web" / "page.html").as_uri()
+    proc = subprocess.Popen([CHROME, "--no-first-run", "--no-default-browser-check",
+                             f"--user-data-dir={tmp_path_factory.mktemp('chrome')}", url])
+    for _ in range(100):
+        try:
+            yield win.find_window("findpress web test")
+            break
+        except LookupError:
+            time.sleep(0.2)
+    else:
+        pytest.fail("Chrome did not open")
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+
+
+def test_web_page_is_read_and_pressed(page):
+    from findpress import search, win
+
+    commands = win.read(page)
+    names = {c.name for c in commands}
+    want = {"API 및 서비스 사용 설정", "기본 메뉴", "Cloud Shell 활성화", "open notifications", "7일", "나중에 알림",
+            "프로젝트 선택", "프로필 사진", "리소스 검색", "기간", "개요", "그림자 버튼", "안쪽 프레임 버튼",
+            "Service 3 API", "Service 59 API"}
+    assert not want - names
+    assert {c.process for c in commands} == {"chrome.exe"}
+    win.press(search("7일", commands)[0])
+    for _ in range(25):
+        if win.title(page).startswith("hit div"):
+            return
+        time.sleep(0.2)
+    pytest.fail(f"the page did not see the press: {win.title(page)!r}")
+
+
+def test_frame_is_drawn_around_the_button(form):
+    from findpress import win
+    from findpress.app import Palette
+
+    p = Palette("ctrl+alt+shift+f5")
+    try:
+        p.open(form[0])
+        assert pump(p.root, lambda: p.commands, 5)
+        p.text.set("send")
+        assert pump(p.root, lambda: p.frame[0].winfo_viewable(), 3)
+        x0, y0, x1, y1 = p.hits[0].rect
+        assert p.frame[2].winfo_rootx() < x0 and p.frame[3].winfo_rootx() == x1
+        p.show()
+        p.root.update()
+        assert not p.root.winfo_viewable() and p.frame[0].winfo_viewable()
+    finally:
+        p.root.destroy()

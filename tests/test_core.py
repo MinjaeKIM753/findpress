@@ -125,3 +125,35 @@ def test_short_title():
 
 def test_both_languages_have_the_same_words():
     assert ENGLISH.keys() == KOREAN.keys()
+
+
+def node(role, name="", *children, **more):
+    return {"role": role, "name": name, "children": list(children), **more}
+
+
+def test_clickable_web_parts_count_whatever_their_role():
+    page = node("Window", "w",
+                node("Group", "", node("Text", "7 days"), press=True),
+                node("Image", "Profile photo", press=True),
+                node("Group", "", node("Button", "Inner"), node("Text", "A long section"), press=True),
+                node("Group", "", node("Text", "Just text")))
+    assert [c.name for c in from_tree(page)] == ["7 days", "Profile photo", "Inner"]
+
+
+def test_icons_without_a_name():
+    page = node("Window", "w", node("Button", id="openNotifications", rect=(900, 0, 930, 30)),
+                node("Button", id="view_1012", rect=(900, 0, 930, 30)), rect=(0, 0, 1000, 900))
+    first, second = from_tree(page)
+    assert (first.name, second.name) == ("open notifications", "icon, top right")
+    assert first.unnamed and second.unnamed
+    assert from_tree(page, korean=True)[1].name == "아이콘, 오른쪽 위"
+    assert len(search("top right", [first, second])) == 2
+
+
+@pytest.mark.parametrize("said, name", [
+    ('Click "Export as PDF" in the menu', "Export as PDF"),
+    ("상단의 Export images를 누르세요", "Export images"),
+    ("Printing is not what I asked", None),
+])
+def test_pasted_sentence_finds_the_button_it_names(editor, said, name):
+    assert top(said, editor) == name

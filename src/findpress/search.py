@@ -91,9 +91,25 @@ def score(query: str, cmd: Command) -> int:
     return max(best - cost, 1)
 
 
+def mentioned(text: str, commands: list[Command]) -> list[tuple[int, int, Command]]:
+    """For a pasted sentence such as 'Click "Enable APIs" at the top': buttons it names, longest name first."""
+    q, out = norm(text), []
+    if " " not in q:
+        return out
+    for i, c in enumerate(commands):
+        name = norm(c.name)
+        if c.unnamed or len(name) < 2:
+            continue
+        # Korean particles follow a name directly, so only Latin names need a word end.
+        end = r"(?![a-z0-9])" if name[-1].isascii() else ""
+        if re.search(r"(?<!\w)" + re.escape(name) + end, q):
+            out.append((len(name) - ROLE_COST.get(c.role, 0) // 4, i, c))
+    return out
+
+
 def search(query: str, commands: list[Command], limit: int = 8) -> list[Command]:
     hits = [(score(query, c), i, c) for i, c in enumerate(commands)]
-    hits = [h for h in hits if h[0] > 0]
+    hits = [h for h in hits if h[0] > 0] or mentioned(query, commands)
     hits.sort(key=lambda h: (-h[0], len(h[2].name), h[1]))
     return [c for _, _, c in hits[:limit]]
 
@@ -114,7 +130,7 @@ def suggest(commands: list[Command], recent: list[str] = (), limit: int = 8) -> 
         seen.add(c.label)
         if c.label in recent:
             first.append(c)
-        elif c.role not in ROLE_COST and not c.offscreen and len(c.name) > 1 and norm(c.name) not in frame:
+        elif c.role not in ROLE_COST and not c.offscreen and not c.unnamed and len(c.name) > 1 and norm(c.name) not in frame:
             rest.append(c)
     first.sort(key=lambda c: recent.index(c.label))
     rest.sort(key=lambda c: not c.keys)  # ones with a shortcut are the ones the app's makers expect to be used
