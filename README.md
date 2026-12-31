@@ -1,6 +1,6 @@
 <p align="center"><img src="header.png" width="820" alt="findpress: press Ctrl+Alt+/ in any Windows app, type export, and Enter presses File, Export as PDF. No mouse, no AI, no network."></p>
 
-> **Early prototype.** On Windows, CI opens a small test window, presses the hotkey, types a name and checks that the button was pressed. Everyday apps have not been tried yet, so expect rough edges.
+> **Early prototype.** On Windows, CI opens a small test window, presses the hotkey, types a name and checks that the button was pressed. It also reads Notepad. Few other apps have been tried yet, so expect rough edges.
 
 Editors like VS Code have a command palette. findpress aims to bring one to every other Windows app. It reads the buttons and menus the app already exposes to screen readers, so the app needs no plugin.
 
@@ -18,6 +18,11 @@ findpress
 | `↑` `↓` | choose |
 | `Enter` | press it |
 | `Esc` | close |
+
+<p align="center"><img src="palette.png" width="560" alt="The palette open over Windows Notepad. Before typing it lists New, New Window, Open, Save, Save As, Print, Undo and Find with their menus and shortcuts, 44 in this app."></p>
+<p align="center"><sub>Over Notepad, before typing anything. The menus are closed and it still finds what is inside.</sub></p>
+
+The Windows key finds apps, files and settings. findpress finds the buttons inside the app you already have open.
 
 ## What you can type
 
