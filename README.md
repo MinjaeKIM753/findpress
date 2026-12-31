@@ -51,7 +51,7 @@ It adds one entry to the app's settings file, keeps your other servers, and leav
 
 | Tool | What the AI gets |
 |---|---|
-| `windows` | titles of open windows |
+| `windows` | titles of open windows, and the taskbar |
 | `buttons` | names of the buttons in one window |
 | `icons` | small pictures of the buttons that have no name, and nothing else on the screen |
 | `show` | nothing, it draws the frame |
