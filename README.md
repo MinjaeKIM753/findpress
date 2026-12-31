@@ -1,6 +1,6 @@
-<p align="center"><img src="header.png" width="820" alt="findpress: press Ctrl+Alt+Space in any Windows app, type export, and Enter presses File, Export as PDF. No mouse, no AI, no network."></p>
+<p align="center"><img src="header.png" width="820" alt="findpress: press Ctrl+Alt+/ in any Windows app, type export, and Enter presses File, Export as PDF. No mouse, no AI, no network."></p>
 
-> **Early prototype.** On Windows, CI opens a small test window and presses a button, a checkbox and a menu item in it. Everyday apps have not been tried yet, so expect rough edges.
+> **Early prototype.** On Windows, CI opens a small test window, presses the hotkey, types a name and checks that the button was pressed. Everyday apps have not been tried yet, so expect rough edges.
 
 Editors like VS Code have a command palette. findpress aims to bring one to every other Windows app. It reads the buttons and menus the app already exposes to screen readers, so the app needs no plugin.
 
@@ -13,7 +13,7 @@ findpress
 
 | Key | What it does |
 |---|---|
-| `Ctrl+Alt+Space` | open the palette over the current app (change it with `--hotkey win+k`) |
+| `Ctrl+Alt+/` | open the palette over the current app |
 | type | search buttons, menus, tabs and checkboxes |
 | `↑` `↓` | choose |
 | `Enter` | press it |
@@ -28,6 +28,8 @@ findpress
 | `expand` | an icon with no label | its tooltip |
 | `percent` | 백분율 | common commands work in English and Korean |
 | `ㅂㅂㅇ` | 백분율 | Korean initials |
+
+If another app already holds `Ctrl+Alt+/`, findpress takes `Ctrl+Alt+K` instead and says so when it starts. Pick your own with `findpress --hotkey ctrl+alt+j`.
 
 Buttons that are switched off are shown greyed out and cannot be pressed.
 

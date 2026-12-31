@@ -93,6 +93,7 @@ def test_initials():
 
 def test_hotkey():
     assert parse_hotkey("ctrl+alt+space") == (3, 0x20)
+    assert parse_hotkey("ctrl+alt+/") == (3, 0xBF)
     assert parse_hotkey("Win+K") == (8, ord("K"))
     for bad in ("space", "ctrl+", "hyper+k", "ctrl+가"):
         with pytest.raises(ValueError):

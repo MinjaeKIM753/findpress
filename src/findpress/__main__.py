@@ -11,7 +11,7 @@ from .search import search
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="findpress", description="Press any button in any Windows app by typing its name.")
-    p.add_argument("--hotkey", default="ctrl+alt+space", help="default: ctrl+alt+space")
+    p.add_argument("--hotkey", help="default: ctrl+alt+/, or the next free one")
     sub = p.add_subparsers(dest="cmd")
     f = sub.add_parser("find", help="show what a search would list")
     f.add_argument("query")

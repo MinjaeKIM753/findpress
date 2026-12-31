@@ -12,7 +12,8 @@ from .search import search
 
 BG, ROW, FG, DIM, HIT = "#0e0f12", "#1b1d22", "#ecece8", "#9a9a94", "#6ea0dc"
 MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
-KEYS = {"space": 0x20, "enter": 0x0D, "tab": 0x09, **{f"f{i}": 0x6F + i for i in range(1, 13)}}
+DEFAULT_HOTKEYS = ("ctrl+alt+/", "ctrl+alt+k", "ctrl+alt+f9")  # the first one no other app holds
+KEYS = {"/": 0xBF, "space": 0x20, "enter": 0x0D, "tab": 0x09, **{f"f{i}": 0x6F + i for i in range(1, 13)}}
 WM_HOTKEY, NOREPEAT = 0x312, 0x4000
 
 
@@ -26,13 +27,18 @@ def parse_hotkey(text: str) -> tuple[int, int]:
     return sum(MODS[m] for m in set(mods)), KEYS.get(key) or ord(key.upper())
 
 
-def _listen(hotkey: str, out: queue.Queue) -> None:
+def _listen(hotkeys: tuple[str, ...], out: queue.Queue) -> None:
     from ctypes import wintypes
 
-    mods, key = parse_hotkey(hotkey)
     u = ctypes.WinDLL("user32", use_last_error=True)
-    if not u.RegisterHotKey(None, 1, mods | NOREPEAT, key):
-        out.put(("fail", f"{hotkey} is already used by another app. Pick one with --hotkey."))
+    for hotkey in hotkeys:
+        mods, key = parse_hotkey(hotkey)
+        if u.RegisterHotKey(None, 1, mods | NOREPEAT, key):
+            out.put(("ready", hotkey))
+            break
+        out.put(("taken", hotkey))
+    else:
+        out.put(("fail", "no free hotkey. Pick another one with --hotkey."))
         return
     msg = wintypes.MSG()
     while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
@@ -41,13 +47,13 @@ def _listen(hotkey: str, out: queue.Queue) -> None:
 
 
 class Palette:
-    def __init__(self, hotkey: str, rows: int = 8):
+    def __init__(self, *hotkeys: str, rows: int = 8):
         import tkinter as tk
 
         self.events: queue.Queue = queue.Queue()
         self.pool = ThreadPoolExecutor(max_workers=8)  # a press that opens a dialog can hold its thread
         self.commands, self.hits, self.at, self.hwnd, self.turn = [], [], 0, 0, 0
-        self.error = ""
+        self.error = self.hotkey = ""
         self.root = root = tk.Tk()
         root.withdraw()
         root.overrideredirect(True)
@@ -76,8 +82,8 @@ class Palette:
         root.bind("<Down>", lambda _e: self.move(1))
         root.bind("<Up>", lambda _e: self.move(-1))
         root.bind("<Return>", lambda _e: self.run(self.at))
-        root.bind("<FocusOut>", lambda e: self.close() if e.widget is root else None)
-        threading.Thread(target=_listen, args=(hotkey, self.events), daemon=True).start()
+        root.bind("<FocusOut>", lambda _e: root.after(100, self.left))
+        threading.Thread(target=_listen, args=(hotkeys or DEFAULT_HOTKEYS, self.events), daemon=True).start()
         root.after(20, self.poll)
 
     def poll(self) -> None:
@@ -91,6 +97,11 @@ class Palette:
             elif kind == "read" and data[0] == self.turn:
                 self.commands, self.error = data[1], data[2]
                 self.refresh()
+            elif kind == "ready":
+                self.hotkey = data[0]
+                print(f"findpress is running. Press {data[0]} in any app. Ctrl+C here to quit.", flush=True)
+            elif kind == "taken":
+                print(f"findpress: {data[0]} is already used by another app.", flush=True)
             elif kind == "fail":
                 self.error = data[0]
                 print(f"findpress: {self.error}")
@@ -118,6 +129,11 @@ class Palette:
         self.root.lift()
         self.root.focus_force()
         self.entry.focus_set()
+
+    def left(self) -> None:
+        """Close when another window took the focus. Moving into the text box also fires FocusOut."""
+        if self.root.focus_get() is None:
+            self.close()
 
     def close(self) -> None:
         self.turn += 1
@@ -170,11 +186,11 @@ class Palette:
         self.pool.submit(job)
 
 
-def main(hotkey: str) -> None:
-    parse_hotkey(hotkey)
+def main(hotkey: str | None = None) -> None:
+    hotkeys = (hotkey,) if hotkey else DEFAULT_HOTKEYS
+    parse_hotkey(hotkeys[0])
     try:
         ctypes.WinDLL("user32").SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
     except (AttributeError, OSError):
         pass
-    print(f"findpress is running. Press {hotkey} in any app. Ctrl+C here to quit.")
-    Palette(hotkey).root.mainloop()
+    Palette(*hotkeys).root.mainloop()
