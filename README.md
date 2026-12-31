@@ -47,7 +47,7 @@ python -m venv $HOME\findpress-env
 
 It adds one entry to the app's settings file, keeps your other servers, and leaves a backup beside it.
 
-**Claude Code:** `claude mcp add findpress -- $HOME\findpress-env\Scripts\findpress.exe mcp`
+**Claude Code:** `claude mcp add findpress -- $HOME\findpress-env\Scripts\python.exe -m findpress mcp`
 
 | Tool | What the AI gets |
 |---|---|
