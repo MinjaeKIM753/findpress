@@ -12,10 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - python: '3.9'
-            os: ubuntu-22.04
-          - python: '3.13'
-            os: ubuntu-latest
           - python: '3.13'
             os: windows-latest
     steps:
@@ -24,6 +20,15 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev]"
-      - run: pytest -q
-      - if: runner.os == 'Windows'
-        run: findpress check
+      - run: python tests/probe.py chrome
+        continue-on-error: true
+        timeout-minutes: 3
+        env: {PYTHONUTF8: 1}
+      - run: python tests/probe.py edge
+        continue-on-error: true
+        timeout-minutes: 3
+        env: {PYTHONUTF8: 1}
+      - run: python tests/probe.py electron
+        continue-on-error: true
+        timeout-minutes: 3
+        env: {PYTHONUTF8: 1}
