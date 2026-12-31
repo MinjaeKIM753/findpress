@@ -1,0 +1,24 @@
+name: demo
+on:
+  push:
+    branches: [demo]
+jobs:
+  record:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    env: {PYTHONUTF8: 1}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: install the way the README says
+        run: |
+          uv tool install --python 3.13 "findpress[mcp] @ ."
+          uv tool list
+          mkdir "$env:APPDATA\Claude"
+          findpress connect
+          cat "$env:APPDATA\Claude\claude_desktop_config.json"
+          findpress check
+      - run: uv run --python 3.13 --with ".[mcp]" --with pillow python tests/demo/record.py https://github.com/MinjaeKIM753/leakcut leakcut
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: demo, path: "demo.*"}
