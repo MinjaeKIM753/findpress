@@ -217,11 +217,11 @@ def test_connect_keeps_other_servers_and_a_backup(tmp_path):
     (roaming / NAME).write_text(old, encoding="utf-8")
     files = config_files({"LOCALAPPDATA": str(tmp_path / "local"), "APPDATA": str(tmp_path / "roaming")})
     assert files == [packaged / NAME, roaming / NAME]
-    exe = r"C:\Users\me\findpress-env\Scripts\findpress.exe"
+    exe = r"C:\Users\me\findpress-env\Scripts\python.exe"
     assert [add(f, exe) for f in files] == ["added", "added"]
     new = json.loads((roaming / NAME).read_text(encoding="utf-8"))
     assert new["theme"] == "어둡게" and new["mcpServers"]["other"] == {"command": "x"}
-    assert new["mcpServers"]["findpress"] == {"command": exe, "args": ["mcp"]}
+    assert new["mcpServers"]["findpress"] == {"command": exe, "args": ["-m", "findpress", "mcp"]}
     assert (roaming / (NAME + ".before-findpress")).read_text(encoding="utf-8") == old
     assert add(roaming / NAME, exe) == "already there"
 

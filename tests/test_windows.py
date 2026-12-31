@@ -269,15 +269,13 @@ def test_mcp_over_stdio(hard):
     """The way an AI app really starts it: as a separate program."""
     pytest.importorskip("mcp")
     import asyncio
-    import shutil
 
     from mcp import Client, StdioServerParameters, stdio_client
 
-    exe = shutil.which("findpress")
-    assert exe
+    exe = sys.executable
 
     async def talk():
-        async with Client(stdio_client(StdioServerParameters(command=exe, args=["mcp"]))) as client:
+        async with Client(stdio_client(StdioServerParameters(command=exe, args=["-m", "findpress", "mcp"]))) as client:
             found = (await client.call_tool("buttons", {"window": "hard test", "find": "Archive"})).content[0].text
             assert "Archive" in found
             shown = await client.call_tool("show", {"id": found.splitlines()[1].split()[0], "note": "여기"})
@@ -301,7 +299,7 @@ def test_connect_command(tmp_path):
     done = subprocess.run([sys.executable, "-m", "findpress", "connect"], env=env, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stdout + done.stderr
     entry = json.loads((folder / "claude_desktop_config.json").read_text(encoding="utf-8"))["mcpServers"]["findpress"]
-    assert Path(entry["command"]).is_file() and entry["args"] == ["mcp"]
+    assert Path(entry["command"]).is_file() and entry["args"] == ["-m", "findpress", "mcp"]
 
 
 def test_taskbar():

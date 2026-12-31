@@ -29,13 +29,16 @@ def config_files(env=os.environ) -> list[Path]:
     return [f / NAME for f in folders if f.is_dir()]
 
 
-def add(path: Path, command: str) -> str:
-    """Add one entry, keep everything else. The first change leaves a backup."""
+def add(path: Path, python: str) -> str:
+    """Add one entry, keep everything else. The first change leaves a backup.
+
+    It starts python, not findpress.exe: pip cannot replace an exe that is running.
+    """
     text = path.read_text(encoding="utf-8-sig") if path.exists() else ""
     config = json.loads(text) if text.strip() else {}
     if not isinstance(config, dict) or not isinstance(config.setdefault("mcpServers", {}), dict):
         raise ValueError("unexpected contents")
-    entry = {"command": command, "args": ["mcp"]}
+    entry = {"command": python, "args": ["-m", "findpress", "mcp"]}
     if config["mcpServers"].get("findpress") == entry:
         return "already there"
     backup = path.with_name(path.name + ".before-findpress")
@@ -59,11 +62,9 @@ def main(wait: float = 180) -> int:
     except ImportError:
         print('Install the MCP part first: pip install "findpress[mcp] @ git+https://github.com/MinjaeKIM753/findpress"')
         return 2
-    exe = Path(sys.executable).with_name("findpress.exe")
-    command = str(exe) if exe.exists() else shutil.which("findpress")
     files = config_files()
-    if not command or not files:
-        print("Could not find " + ("the Claude app's settings folder. Open the app once, then try again." if command else "findpress.exe"))
+    if not files:
+        print("Could not find the Claude app's settings folder. Open the app once, then try again.")
         return 1
     if running():
         # the app can write its own settings back while it is open
@@ -77,7 +78,7 @@ def main(wait: float = 180) -> int:
     failed = 0
     for path in files:
         try:
-            print(f"{add(path, command)}: {path}")
+            print(f"{add(path, sys.executable)}: {path}")
         except (OSError, ValueError) as e:
             failed += 1
             print(f"not changed, could not read or write it ({type(e).__name__}): {path}")
