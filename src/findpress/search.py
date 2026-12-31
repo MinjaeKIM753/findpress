@@ -133,5 +133,7 @@ def suggest(commands: list[Command], recent: list[str] = (), limit: int = 8) -> 
         elif c.role not in ROLE_COST and not c.offscreen and not c.unnamed and len(c.name) > 1 and norm(c.name) not in frame:
             rest.append(c)
     first.sort(key=lambda c: recent.index(c.label))
-    rest.sort(key=lambda c: not c.keys)  # ones with a shortcut are the ones the app's makers expect to be used
+    # In a browser the page matters more than the browser. Then ones with a shortcut,
+    # because the app's makers expect those to be used.
+    rest.sort(key=lambda c: (not c.in_page, not c.keys))
     return (first + rest)[:limit]

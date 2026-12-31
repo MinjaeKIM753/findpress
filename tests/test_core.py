@@ -140,6 +140,11 @@ def test_clickable_web_parts_count_whatever_their_role():
     assert [c.name for c in from_tree(page)] == ["7 days", "Profile photo", "Inner"]
 
 
+def test_page_comes_before_browser_in_suggestions():
+    page = node("Window", "w", node("Button", "Reload", keys="Ctrl+R"), node("Document", "", node("Button", "Buy")))
+    assert [c.name for c in suggest(from_tree(page))] == ["Buy", "Reload"]
+
+
 def test_icons_without_a_name():
     page = node("Window", "w", node("Button", id="openNotifications", rect=(900, 0, 930, 30)),
                 node("Button", id="view_1012", rect=(900, 0, 930, 30)), rect=(0, 0, 1000, 900))

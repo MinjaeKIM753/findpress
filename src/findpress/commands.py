@@ -30,6 +30,8 @@ class Command:
     offscreen: bool = False
     rect: tuple[int, int, int, int] = (0, 0, 0, 0)
     process: str = ""
+    in_page: bool = False
+    """Inside a web page or document, not in the frame around it."""
     unnamed: bool = False
     """The app gave no name. `name` was made from its id or its place in the window."""
     ref: Any = None
@@ -88,7 +90,7 @@ def from_tree(root: dict, korean: bool = False) -> list[Command]:
     title = clean(root.get("name"))
     window = tuple(root.get("rect") or (0, 0, 0, 0))
 
-    def walk(node: dict, where: tuple[str, ...]) -> None:
+    def walk(node: dict, where: tuple[str, ...], in_page: bool) -> None:
         role, name = node["role"], clean(node.get("name"))
         # A web page can put one click handler around a whole section. That is not a button.
         if role in PRESSABLE or (node.get("press") and not _holds_pressable(node)):
@@ -107,13 +109,13 @@ def from_tree(root: dict, korean: bool = False) -> list[Command]:
                     aliases=tuple(dict.fromkeys(t for t in (*texts, clean(node.get("help"))) if t and t != shown)),
                     keys=node.get("keys") or "", enabled=node.get("enabled", True),
                     offscreen=node.get("offscreen", False), rect=rect,
-                    process=node.get("process") or "", unnamed=unnamed, ref=node.get("ref"),
+                    process=node.get("process") or "", unnamed=unnamed, in_page=in_page, ref=node.get("ref"),
                 ))
         inner = where
         if role in PLACES and name and name != title and (not where or where[-1] != name):
             inner = (*where, name)
         for child in node.get("children", ()):
-            walk(child, inner)
+            walk(child, inner, in_page or role == "Document")
 
-    walk(root, ())
+    walk(root, (), False)
     return out
