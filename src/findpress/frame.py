@@ -2,7 +2,23 @@
 
 from __future__ import annotations
 
+import ctypes
+import sys
+from ctypes import wintypes as w
+
 COLOR = "#ff5c39"  # stands out on light and dark apps
+
+
+def click_through(hwnd: int) -> None:
+    """Let the mouse reach the app under the window, and never take the focus."""
+    if sys.platform != "win32":
+        return
+    from . import win
+
+    u = win._user32()
+    top = u.GetAncestor(hwnd, win.GA_ROOT)
+    u.GetWindowLongW.argtypes, u.SetWindowLongW.argtypes = [w.HWND, ctypes.c_int], [w.HWND, ctypes.c_int, ctypes.c_long]
+    u.SetWindowLongW(top, -20, u.GetWindowLongW(top, -20) | 0x20 | 0x80 | 0x08000000)
 
 
 class Frame:
@@ -25,6 +41,9 @@ class Frame:
         window.withdraw()
         window.overrideredirect(True)
         window.attributes("-topmost", True)
+        window.attributes("-alpha", 0.99)  # makes it a layered window, which the next step needs
+        window.update_idletasks()
+        click_through(window.winfo_id())
         return window
 
     def show(self, rect: tuple[int, int, int, int], note: str = "", ms: int = 0) -> None:
@@ -58,7 +77,6 @@ class Frame:
 
 def main(rect: tuple[int, int, int, int], note: str, seconds: float) -> None:
     """Show one frame, until the next mouse click or until time is up."""
-    import ctypes
     import time
     import tkinter as tk
 
