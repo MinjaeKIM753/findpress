@@ -302,3 +302,13 @@ def test_connect_command(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
     entry = json.loads((folder / "claude_desktop_config.json").read_text(encoding="utf-8"))["mcpServers"]["findpress"]
     assert Path(entry["command"]).is_file() and entry["args"] == ["mcp"]
+
+
+def test_taskbar(form):
+    from findpress import search, win
+
+    bar = win.find_window("taskbar")
+    assert bar == win.find_window("작업 표시줄")
+    hit = search(TITLE, win.read(bar))[0]  # the icon of the open form
+    left, top, right, bottom = win.where_is(hit)
+    assert right > left and bottom > top

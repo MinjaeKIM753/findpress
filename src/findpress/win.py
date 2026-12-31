@@ -33,6 +33,7 @@ SUBTREE = 7
 MF_BYPOSITION, MF_GRAYED, MF_DISABLED, MF_SEPARATOR = 0x400, 0x1, 0x2, 0x800
 WM_COMMAND, GA_ROOT = 0x111, 2
 MAX_NODES = 8000
+TASKBAR = "Taskbar", "작업 표시줄"
 
 _local = threading.local()
 
@@ -86,7 +87,7 @@ def foreground() -> int:
 
 
 def windows() -> list[tuple[int, str]]:
-    """Visible top-level windows that have a title, front to back."""
+    """Visible top-level windows that have a title, front to back, then the taskbars."""
     from ctypes import wintypes as w
 
     dwm = ctypes.WinDLL("dwmapi")
@@ -98,21 +99,33 @@ def windows() -> list[tuple[int, str]]:
         dwm.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(flag), 4)
         return bool(flag.value)
 
-    u, out = _user32(), []
+    u, out, bars = _user32(), [], []
 
     @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
     def each(hwnd, _):
         buf = ctypes.create_unicode_buffer(512)
+        if u.IsWindowVisible(hwnd) and is_taskbar(hwnd):
+            bars.append((hwnd, title(hwnd)))
+            return True
         ours = u.GetWindowLongW(hwnd, -20) & 0x20  # click-through windows, such as our own frame
         if u.IsWindowVisible(hwnd) and not ours and u.GetWindowTextW(hwnd, buf, 512) and not hidden(hwnd):
             out.append((hwnd, buf.value))
         return True
 
     u.EnumWindows(each, 0)
-    return out
+    return out + bars
+
+
+def is_taskbar(hwnd: int) -> bool:
+    """One per monitor. It has no title of its own."""
+    buf = ctypes.create_unicode_buffer(64)
+    _user32().GetClassNameW(hwnd, buf, 64)
+    return buf.value in ("Shell_TrayWnd", "Shell_SecondaryTrayWnd")
 
 
 def title(hwnd: int) -> str:
+    if is_taskbar(hwnd):
+        return TASKBAR[language() == 0x12]
     buf = ctypes.create_unicode_buffer(512)
     _user32().GetWindowTextW(hwnd, buf, 512)
     return buf.value
@@ -147,8 +160,9 @@ def round_corners(hwnd: int) -> None:
 
 
 def find_window(title: str) -> int:
+    want = title.lower().strip()
     for hwnd, text in windows():
-        if title.lower() in text.lower():
+        if want in text.lower() or (want in (n.lower() for n in TASKBAR) and is_taskbar(hwnd)):
             return hwnd
     raise LookupError(f"no window with {title!r} in its title")
 
