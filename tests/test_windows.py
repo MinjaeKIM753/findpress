@@ -225,7 +225,8 @@ def test_hard_buttons(hard):
 
     if not see.available():
         pytest.skip("no OCR language on this machine")
-    commands, missed = win.read(hard), []
+    # The browser has buttons of its own, such as "Tab search". This is about the page.
+    commands, missed = [c for c in win.read(hard) if c.in_page or c.role == "Seen"], []
     for target, query in CASES.items():
         hits, before, got = search(query, commands), win.title(hard), None
         if hits:

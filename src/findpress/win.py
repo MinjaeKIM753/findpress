@@ -369,8 +369,9 @@ def click(cmd: Command, hwnd: int = 0) -> str:
         raise RuntimeError(f"{cmd.name!r} cannot be pressed: it is not on screen and offers no action")
     u, at, before = _user32(), w.POINT((x0 + x1) // 2, (y0 + y1) // 2), w.POINT()
     u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [w.POINT], w.HWND
-    if hwnd and u.GetAncestor(u.WindowFromPoint(at), GA_ROOT) != hwnd:
-        raise RuntimeError(f"{cmd.name!r} was not clicked: another window covers it")
+    on_top = u.GetAncestor(u.WindowFromPoint(at), GA_ROOT)
+    if hwnd and on_top != hwnd:
+        raise RuntimeError(f"{cmd.name!r} was not clicked: {app_name(on_top)} covers it")
     u.GetCursorPos(ctypes.byref(before))
     u.SetCursorPos(at.x, at.y)
     u.mouse_event(2, 0, 0, 0, 0)
