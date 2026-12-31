@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>findpress hard test</title>
+<style>
+body{font:15px "Segoe UI",sans-serif;margin:12px;background:#fff;color:#111}
+.r{display:flex;gap:14px;margin:8px 0;align-items:center;flex-wrap:wrap}
+button,.b{font:15px "Segoe UI";padding:6px 10px;border:1px solid #888;background:#f2f2f2;border-radius:4px;cursor:pointer}
+.up{text-transform:uppercase}.css::before{content:"Archive"}
+.bg{width:34px;height:34px;padding:0;background:#f2f2f2 center/20px no-repeat url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 4h16v2H4zM4 11h16v2H4zM4 18h16v2H4z'/></svg>")}
+.short{width:90px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+svg{width:20px;height:20px;display:block}canvas{border:1px solid #888}
+</style>
+<div class="r" id="names">
+ <button data-t="aria-differs" aria-label="cta-primary-7f3">Start free trial</button>
+ <button data-t="aria-other-words" aria-label="Submit form">Send message</button>
+ <button data-t="split-text"><span>Down</span><span>load</span> <b>report</b></button>
+ <button data-t="css-upper" class="up">sign out</button>
+ <button data-t="css-content" class="css"></button>
+ <button data-t="image-text"><img alt="" width="96" height="22" src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='22'><text x='2' y='17' font-family='Segoe UI' font-size='16'>Buy ticket</text></svg>"></button>
+ <button data-t="truncated" class="short">Synchronize everything now</button>
+</div>
+<div class="r" id="icons">
+ <button data-t="icon-class" class="icon-trash"><svg viewBox="0 0 24 24"><path d="M6 7h12l-1 14H7zM9 3h6l1 2h4v2H4V5h4z"/></svg></button>
+ <button data-t="icon-child-class"><i class="fa fa-cog">&#x2699;</i></button>
+ <button data-t="icon-svg-title"><svg viewBox="0 0 24 24"><title>Share</title><path d="M12 2l5 5h-3v8h-4V7H7zM4 13h2v7h12v-7h2v9H4z"/></svg></button>
+ <button data-t="icon-testid" data-testid="refresh-button" id="btn-refresh"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-2a6 6 0 1 1-6-6v3l5-4-5-4z"/></svg></button>
+ <button data-t="icon-emoji">&#128276;</button>
+ <button data-t="icon-background" class="bg"></button>
+ <button data-t="icon-bare"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 1 0 5 14l6 6 1-1-6-6A8 8 0 0 0 10 2zm0 2a6 6 0 1 1 0 12 6 6 0 0 1 0-12z"/></svg></button>
+</div>
+<div class="r" id="roles">
+ <div data-t="plain-div" class="b">Upgrade plan</div>
+ <div class="list" id="deleg"><span data-t="delegated" class="b">Mark all as read</span></div>
+ <span data-t="pointer-events" class="b" id="pd">Pin message</span>
+ <label class="b" data-t="label-checkbox"><input type="checkbox" style="position:absolute;opacity:0">Dark mode</label>
+ <button data-t="disabled" disabled>Publish</button>
+</div>
+<div class="r" id="rows"><b>Invoice A</b><button data-t="row-a">Remove</button><b>Invoice B</b><button data-t="row-b">Remove</button></div>
+<div class="r"><canvas data-t="canvas" id="cv" width="180" height="40"></canvas></div>
+<div style="height:900px"></div>
+<div class="r"><button data-t="below-fold">Delete workspace</button></div>
+<script>
+const hit=e=>{const t=e.target.closest('[data-t]');if(t)document.title='hit '+t.dataset.t+' findpress hard test'};
+document.querySelectorAll('button,.b,canvas').forEach(b=>{if(b.dataset.t!=='delegated'&&b.id!=='pd')b.addEventListener('click',hit)});
+deleg.addEventListener('click',hit);pd.addEventListener('pointerdown',hit);
+const g=cv.getContext('2d');g.fillStyle='#f2f2f2';g.fillRect(0,0,180,40);g.fillStyle='#111';g.font='18px "Segoe UI"';g.fillText('Rotate canvas',28,26);
+</script></html>
