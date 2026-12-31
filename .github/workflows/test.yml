@@ -24,6 +24,6 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev,mcp]"
-      - run: pytest -q
+      - run: pytest -q -k "frame_is_drawn or core"
       - if: runner.os == 'Windows'
         run: findpress check

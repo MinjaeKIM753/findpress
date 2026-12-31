@@ -251,7 +251,7 @@ def test_frame_is_drawn_around_the_button(form, again):
     from findpress import win
     from findpress.app import Palette
 
-    p = Palette("ctrl+alt+shift+f5")
+    p = Palette("ctrl+alt+shift+" + "abcdeghijklmnopqrstu"[again])
     try:
         p.open(form[0])
         assert pump(p.root, lambda: p.commands, 5)
