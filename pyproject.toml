@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "findpress"
-version = "0.5.0"
+version = "0.5.1"
 description = "Shows you where the button is, in any Windows app. For AI assistants (MCP) and as a button search box."
 readme = "README.md"
 license = "MIT"

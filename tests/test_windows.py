@@ -260,7 +260,9 @@ def test_frame_is_drawn_around_the_button(form):
         assert p.frame.sides[2].winfo_rootx() < x0 and p.frame.sides[3].winfo_rootx() == x1
         p.show()
         assert not p.root.winfo_viewable()
-        assert pump(p.root, lambda: p.frame.sides[0].winfo_viewable())  # a slow PC may still be reading the window
+        assert pump(p.root, lambda: p.frame.sides[0].winfo_viewable())
+        pump(p.root, lambda: False, 0.5)
+        assert p.frame.sides[0].winfo_viewable()  # and it stays up after the palette has lost the focus
     finally:
         p.root.destroy()
 

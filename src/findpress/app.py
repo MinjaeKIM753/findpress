@@ -202,7 +202,8 @@ class Palette:
 
     def left(self) -> None:
         """Close when another window took the focus. Moving into the text box also fires FocusOut."""
-        if self.root.focus_get() is None:
+        # Closing it also fires FocusOut. By then the frame of "show where" may be up, so leave that alone.
+        if self.root.winfo_viewable() and self.root.focus_get() is None:
             self.close()
 
     def close(self) -> None:
