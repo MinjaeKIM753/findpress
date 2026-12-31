@@ -86,6 +86,14 @@ def foreground() -> int:
     return u.GetAncestor(u.GetForegroundWindow(), GA_ROOT) or 0
 
 
+def main_window(hwnd: int) -> int:
+    """The browser window behind a bubble such as "Translate this page?". Other windows stay as they are."""
+    buf = ctypes.create_unicode_buffer(64)
+    u = _user32()
+    u.GetClassNameW(hwnd, buf, 64)
+    return u.GetAncestor(hwnd, 3) or hwnd if buf.value.startswith("Chrome_") else hwnd
+
+
 def windows() -> list[tuple[int, str]]:
     """Visible top-level windows that have a title, front to back, then the taskbars."""
     from ctypes import wintypes as w

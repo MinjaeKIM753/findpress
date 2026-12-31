@@ -206,6 +206,17 @@ def test_ocr_line_is_cut_between_buttons():
     assert [t for t, _ in words_to_phrases([line])] == ["Sign out", "Archive"]
 
 
+def test_word_drawn_as_an_icon_is_not_in_the_way():
+    from findpress.commands import Command
+
+    page = {"role": "Pane", "name": "", "children": [
+        {"role": "Button", "name": "Cloud Shell Editor (console) quickstarts"},
+        {"role": "Hyperlink", "name": "display_settings Console"}]}
+    assert top("console", from_tree(page)) == "display_settings Console"
+    tab = Command("Button - Angular Material", "TabItem")
+    assert search("material", [tab, Command("Angular Material", "Hyperlink", in_page=True)])[0].role == "Hyperlink"
+
+
 def test_connect_keeps_other_servers_and_a_backup(tmp_path):
     from findpress.connect import NAME, add, config_files
 

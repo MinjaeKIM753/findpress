@@ -37,7 +37,7 @@ def build(allow_press: bool = False) -> MCPServer:
         front = win.app_name(win.foreground())
         for hwnd, _ in win.windows():  # front to back: the first one that is not the AI app itself
             if win.app_name(hwnd) not in (front, "explorer.exe") and not win._user32().IsIconic(hwnd):
-                return hwnd
+                return win.main_window(hwnd)
         raise ToolError("no other window is open")
 
     def load(window: str) -> tuple[int, list[Command]]:

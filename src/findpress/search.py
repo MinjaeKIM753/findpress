@@ -90,7 +90,8 @@ def score(query: str, cmd: Command) -> int:
             best = max(best, sum(hits) // len(hits) - 10)
     if best <= 0:
         return 0
-    cost = ROLE_COST.get(cmd.role, 0) + (0 if cmd.enabled else 30) + (4 if cmd.offscreen else 0)
+    # A browser tab repeats the words of the page it shows.
+    cost = ROLE_COST.get(cmd.role, 10 if cmd.role == "TabItem" and not cmd.in_page else 0) + (0 if cmd.enabled else 30) + (4 if cmd.offscreen else 0)
     return max(best - cost, 1)
 
 

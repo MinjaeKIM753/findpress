@@ -103,6 +103,12 @@ def _idents(node: dict) -> list[str]:
     return [i for i in out if i]
 
 
+def _after_icon(name: str) -> tuple[str, ...]:
+    """'display_settings Console' -> 'Console'. Google's icon font draws the first word as a picture."""
+    found = re.match(r"[a-z0-9]+(?:_[a-z0-9]+)+ (.+)", name)
+    return (found[1],) if found else ()
+
+
 def _readable(text: str) -> bool:
     """False for '', an emoji, or a character from an icon font."""
     return any(c.isalnum() for c in text)
@@ -139,7 +145,7 @@ def from_tree(root: dict, korean: bool = False) -> list[Command]:
             shown = next((t for t in (name, *words, clean(node.get("help"))) if _readable(t)), "")
             if shown:
                 aliases = tuple(dict.fromkeys(
-                    t for t in (*words, clean(node.get("help"))) if _readable(t) and t != shown))
+                    t for t in (*_after_icon(shown), *words, clean(node.get("help"))) if _readable(t) and t != shown))
                 add(node, shown, where, in_page, aliases=aliases)
             elif role not in ("Edit", "ListItem", "TreeItem"):
                 add_unnamed(node, name or "".join(words), where, in_page)
