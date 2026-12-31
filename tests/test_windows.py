@@ -246,7 +246,8 @@ def test_hard_buttons(hard):
     assert {m[0] for m in missed} <= NEED_EYES, missed
 
 
-def test_frame_is_drawn_around_the_button(form):
+@pytest.mark.parametrize("again", range(20))
+def test_frame_is_drawn_around_the_button(form, again):
     from findpress import win
     from findpress.app import Palette
 
