@@ -83,6 +83,18 @@ What an app reports is often not what you see. [This page](tests/hard/index.html
 | clickable text | plain text | a real mouse click on the words |
 | a bare drawing | nothing | the 2 it misses. Over MCP the AI looks at the picture |
 
+## On real apps
+
+Every button and link visible on the screen, asked for by the name a person sees. It counts only if the first answer is in the right place. Measured on 2027-01-01 with [this script](tests/real/score.py), not signed in anywhere.
+
+| | first answer is right |
+|---|---|
+| Chrome, 7 pages | **267 of 270** |
+| Edge, the same 7 pages | **261 of 264** |
+| VS Code | **63 of 69** |
+
+The pages: Google Cloud Vision, its setup guide, Angular Material, GitHub, YouTube, Korean Wikipedia and Naver. Most misses are names that appear several times on one screen, such as `Windows` on YouTube.
+
 ## What you can type
 
 | You type | It finds | Why |
