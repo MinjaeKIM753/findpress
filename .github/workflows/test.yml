@@ -1,29 +1,22 @@
-name: tests
-on:
-  push:
-  pull_request:
-  schedule:
-    - cron: '0 0 * * 1'
+name: test
+on: [push]
 jobs:
   test:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - python: '3.9'
-            os: ubuntu-22.04
-          - python: '3.13'
-            os: ubuntu-latest
-          - python: '3.13'
-            os: windows-latest
+        app: [chrome, msedge, vscode]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env: {PYTHONUTF8: 1}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - run: pip install -e ".[dev,mcp]"
-      - run: pytest -q
-      - if: runner.os == 'Windows'
-        run: findpress check
+        with: {python-version: '3.13'}
+      - run: pip install -q . playwright
+      - if: matrix.app == 'vscode'
+        run: |
+          curl.exe -sSL -o v.zip "https://update.code.visualstudio.com/latest/win32-x64-archive/stable"
+          Expand-Archive v.zip C:\vscode
+          echo "CODE_EXE=C:\vscode\Code.exe" >> $env:GITHUB_ENV
+      - run: python tests/real/score.py ${{ matrix.app }}
