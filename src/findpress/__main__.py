@@ -55,8 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         return connect()
     elif a.cmd == "frame":
         from .frame import main as frame
-        frame(tuple(a.rect), a.note, a.seconds)
-        return 0
+        return frame(tuple(a.rect), a.note, a.seconds)
     elif a.cmd is None:
         from .app import main as run
         run(a.hotkey)

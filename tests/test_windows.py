@@ -284,6 +284,38 @@ def test_mcp_over_stdio(hard):
     asyncio.run(talk())
 
 
+@pytest.mark.parametrize("dx, answer", [(0, "They clicked Archive"), (-400, "They clicked somewhere else")])
+def test_show_waits_for_the_click(hard, dx, answer):
+    """The person's click ends the wait, and the answer says if it was the right button."""
+    pytest.importorskip("mcp")
+    import asyncio
+    import ctypes
+    import threading
+
+    from mcp import Client
+
+    from findpress import search, win
+    from findpress.mcp_server import build
+
+    x0, y0, x1, y1 = search("Archive", win.read(hard))[0].rect
+
+    def person():
+        time.sleep(4)
+        u = ctypes.WinDLL("user32")
+        u.SetCursorPos((x0 + x1) // 2 + dx, (y0 + y1) // 2)
+        u.mouse_event(2, 0, 0, 0, 0)
+        u.mouse_event(4, 0, 0, 0, 0)
+
+    async def talk():
+        async with Client(build()) as client:
+            found = (await client.call_tool("buttons", {"window": "hard test", "find": "Archive"})).content[0].text
+            threading.Thread(target=person, daemon=True).start()
+            shown = await client.call_tool("show", {"id": found.splitlines()[1].split()[0], "wait": True})
+            assert shown.content[0].text.startswith(answer)
+
+    asyncio.run(talk())
+
+
 def test_connect_command(tmp_path):
     """Run the real program; what it writes must be a command that starts."""
     pytest.importorskip("mcp")

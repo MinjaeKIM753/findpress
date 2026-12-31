@@ -75,8 +75,11 @@ class Frame:
             window.withdraw()
 
 
-def main(rect: tuple[int, int, int, int], note: str, seconds: float) -> None:
-    """Show one frame, until the next mouse click or until time is up."""
+CLICKED, ELSEWHERE = 10, 11  # what main returns; 0 when time ran out
+
+
+def main(rect: tuple[int, int, int, int], note: str, seconds: float) -> int:
+    """Show one frame, until the next mouse click or until time is up. Says where the click was."""
     import time
     import tkinter as tk
 
@@ -86,13 +89,20 @@ def main(rect: tuple[int, int, int, int], note: str, seconds: float) -> None:
     frame.show(rect, note)
     down = ctypes.WinDLL("user32").GetAsyncKeyState
     down(1)
-    end = time.monotonic() + seconds
+    end, result = time.monotonic() + seconds, 0
 
     def watch() -> None:
-        if time.monotonic() > end or down(1) & 0x8001:
+        nonlocal result
+        if down(1) & 0x8001:
+            at = w.POINT()
+            ctypes.WinDLL("user32").GetCursorPos(ctypes.byref(at))
+            result = CLICKED if rect[0] <= at.x <= rect[2] and rect[1] <= at.y <= rect[3] else ELSEWHERE
+            root.destroy()
+        elif time.monotonic() > end:
             root.destroy()
         else:
             root.after(30, watch)
 
     root.after(300, watch)
     root.mainloop()
+    return result
