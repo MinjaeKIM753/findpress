@@ -96,3 +96,26 @@ def search(query: str, commands: list[Command], limit: int = 8) -> list[Command]
     hits = [h for h in hits if h[0] > 0]
     hits.sort(key=lambda h: (-h[0], len(h[2].name), h[1]))
     return [c for _, _, c in hits[:limit]]
+
+
+WINDOW_BUTTONS = {"minimize", "maximize", "restore", "close", "system", "최소화", "최대화", "이전 크기로 복원", "복원",
+                  "닫기", "시스템"}
+
+
+def suggest(commands: list[Command], recent: list[str] = (), limit: int = 8) -> list[Command]:
+    """What to show before anything is typed: pressed lately, then visible buttons and menus."""
+    seen, first, rest = set(), [], []
+    # Store apps call theirs "Minimize Calculator", "Close Calculator" and so on.
+    app = next((c.name[9:] for c in commands if c.name.startswith("Minimize ")), None)
+    frame = WINDOW_BUTTONS | {norm(f"{verb} {app}") for verb in ("minimize", "maximize", "restore", "close") if app}
+    for c in commands:
+        if c.label in seen or not c.enabled:
+            continue
+        seen.add(c.label)
+        if c.label in recent:
+            first.append(c)
+        elif c.role not in ROLE_COST and not c.offscreen and len(c.name) > 1 and norm(c.name) not in frame:
+            rest.append(c)
+    first.sort(key=lambda c: recent.index(c.label))
+    rest.sort(key=lambda c: not c.keys)  # ones with a shortcut are the ones the app's makers expect to be used
+    return (first + rest)[:limit]

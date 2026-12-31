@@ -5,9 +5,9 @@ import pytest
 
 from findpress import from_tree, search
 from findpress.__main__ import main
-from findpress.app import parse_hotkey
+from findpress.app import ENGLISH, KOREAN, parse_hotkey, short_title
 from findpress.commands import clean
-from findpress.search import initials
+from findpress.search import initials, suggest
 
 FIX = Path(__file__).parent.parent / "fixtures"
 
@@ -103,3 +103,25 @@ def test_hotkey():
 def test_cli_find(capsys):
     assert main(["find", "pdf", "--file", str(FIX / "editor_synthetic.json")]) == 0
     assert "File > Export as PDF" in capsys.readouterr().out
+
+
+def test_suggestions_before_typing(editor):
+    names = [c.name for c in suggest(editor)]
+    assert names[:3] == ["Open", "Print", "Bold"]
+    assert "Undo" not in names and "export-notes.txt" not in names
+    assert suggest(editor, ["File > Export images"])[0].name == "Export images"
+
+
+def test_calculator_suggestions_skip_window_buttons(calc):
+    names = {c.name for c in suggest(calc, limit=99)}
+    assert "탐색 열기" in names and not names & {"Minimize 계산기", "Close 계산기"}
+
+
+def test_short_title():
+    assert short_title("Report.docx - Word") == "Word"
+    assert short_title("제목 없음 - 메모장") == "메모장"
+    assert short_title("계산기") == "계산기"
+
+
+def test_both_languages_have_the_same_words():
+    assert ENGLISH.keys() == KOREAN.keys()

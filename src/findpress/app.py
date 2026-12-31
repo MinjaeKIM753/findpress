@@ -4,13 +4,35 @@ from __future__ import annotations
 
 import ctypes
 import queue
+import re
 import threading
 from concurrent.futures import ThreadPoolExecutor
 
 from . import win
-from .search import search
+from .commands import Command
+from .search import search, suggest
 
-BG, ROW, FG, DIM, HIT = "#0e0f12", "#1b1d22", "#ecece8", "#9a9a94", "#6ea0dc"
+DARK = {"bg": "#1f1f1f", "row": "#333333", "key": "#3d3d3d", "line": "#383838", "fg": "#f3f3f3", "dim": "#a6a6a6",
+        "hit": "#76b9ed"}
+LIGHT = {"bg": "#fbfbfb", "row": "#ededed", "key": "#e2e2e2", "line": "#e3e3e3", "fg": "#1b1b1b", "dim": "#666666",
+         "hit": "#0067c0"}
+FONT = "Segoe UI"  # Windows fills in Malgun Gothic for Korean
+TOP, ROW_H, FOOT_H = 8, 40, 40
+ENGLISH = {
+    "hint": "Find a button or menu in {app}", "app": "this app", "reading": "Reading the window",
+    "none": "Nothing by that name in this app", "empty": "This app does not show its buttons to other programs",
+    "unreadable": "Could not read this window", "move": "choose", "press": "press", "close": "close", "off": "off now",
+    "count": "{n} in this app", "Button": "button", "SplitButton": "button", "MenuItem": "menu", "TabItem": "tab",
+    "CheckBox": "checkbox", "RadioButton": "option", "ComboBox": "list", "Hyperlink": "link", "ListItem": "item",
+    "TreeItem": "item", "Edit": "text box",
+}
+KOREAN = {
+    "hint": "{app}의 버튼과 메뉴 찾기", "app": "이 앱", "reading": "창을 읽는 중", "none": "이 앱에 그런 이름이 없습니다",
+    "empty": "이 앱은 버튼 정보를 공개하지 않습니다", "unreadable": "이 창을 읽지 못했습니다", "move": "선택",
+    "press": "누르기", "close": "닫기", "off": "지금은 꺼짐", "count": "이 앱에서 {n}개", "Button": "버튼",
+    "SplitButton": "버튼", "MenuItem": "메뉴", "TabItem": "탭", "CheckBox": "체크박스", "RadioButton": "선택 항목",
+    "ComboBox": "목록", "Hyperlink": "링크", "ListItem": "항목", "TreeItem": "항목", "Edit": "입력칸",
+}
 MODS = {"alt": 1, "ctrl": 2, "shift": 4, "win": 8}
 DEFAULT_HOTKEYS = ("ctrl+alt+/", "ctrl+alt+k", "ctrl+alt+f9")  # the first one no other app holds
 KEYS = {"/": 0xBF, "space": 0x20, "enter": 0x0D, "tab": 0x09, **{f"f{i}": 0x6F + i for i in range(1, 13)}}
@@ -25,6 +47,17 @@ def parse_hotkey(text: str) -> tuple[int, int]:
     if key not in KEYS and not (len(key) == 1 and key.isascii() and key.isalnum()):
         raise ValueError(f"{text!r}: unknown key {key!r}")
     return sum(MODS[m] for m in set(mods)), KEYS.get(key) or ord(key.upper())
+
+
+def words() -> dict[str, str]:
+    """Korean on a Korean Windows, English everywhere else."""
+    return KOREAN if win.language() == 0x12 else ENGLISH
+
+
+def short_title(title: str) -> str:
+    """'Report.docx - Word' -> 'Word'"""
+    name = re.split(r"\s[-\u2013\u2014|]\s", title)[-1].strip()
+    return name if len(name) <= 28 else name[:27] + "\u2026"
 
 
 def _listen(hotkeys: tuple[str, ...], out: queue.Queue) -> None:
@@ -49,42 +82,43 @@ def _listen(hotkeys: tuple[str, ...], out: queue.Queue) -> None:
 class Palette:
     def __init__(self, *hotkeys: str, rows: int = 8):
         import tkinter as tk
+        from tkinter import font
 
         self.events: queue.Queue = queue.Queue()
         self.pool = ThreadPoolExecutor(max_workers=8)  # a press that opens a dialog can hold its thread
         self.commands, self.hits, self.at, self.hwnd, self.turn = [], [], 0, 0, 0
-        self.error = self.hotkey = ""
+        self.error = self.hotkey = self.app = ""
+        self.recent: dict[str, list[str]] = {}  # app -> labels pressed since start, newest first
+        self.max_rows, self.words = rows, words()
         self.root = root = tk.Tk()
         root.withdraw()
         root.overrideredirect(True)
         root.attributes("-topmost", True)
-        root.configure(bg=BG, padx=14, pady=14)
-        scale = root.winfo_fpixels("1i") / 96
-        self.width = int(640 * scale)
+        self.scale = root.winfo_fpixels("1i") / 96
+        self.width = self.px(680)
+        self.big, self.mid, self.small = (
+            font.Font(root=root, family=FONT, size=-self.px(n)) for n in (20, 15, 12))
         self.text = tk.StringVar()
-        self.entry = tk.Entry(root, textvariable=self.text, bg=ROW, fg=FG, insertbackground=FG, relief="flat",
-                              font=("Segoe UI", 16))
-        self.entry.pack(fill="x", ipady=int(8 * scale))
-        self.rows = []
-        for i in range(rows):
-            frame = tk.Frame(root, bg=BG)
-            name = tk.Label(frame, bg=BG, fg=FG, anchor="w", font=("Segoe UI", 12))
-            where = tk.Label(frame, bg=BG, fg=DIM, anchor="e", font=("Segoe UI", 10))
-            where.pack(side="right", padx=10)
-            name.pack(side="left", padx=10, pady=int(4 * scale))
-            for w in (frame, name, where):
-                w.bind("<Button-1>", lambda _e, n=i: self.run(n))
-            self.rows.append((frame, name, where))
-        self.note = tk.Label(root, bg=BG, fg=DIM, anchor="w", font=("Segoe UI", 10))
-        self.note.pack(side="bottom", fill="x", pady=(8, 0))
+        self.entry = tk.Entry(root, textvariable=self.text, relief="flat", bd=0, highlightthickness=0, font=self.big)
+        self.hint = tk.Label(self.entry, font=self.big, bd=0, padx=0, pady=0, cursor="xterm")
+        self.hint.bind("<Button-1>", lambda _e: self.entry.focus_set())
+        self.canvas = tk.Canvas(root, width=self.width, bd=0, highlightthickness=0)
+        self.entry.pack(fill="x", padx=self.px(22), pady=(self.px(18), self.px(14)))
+        self.canvas.pack()
+        self.canvas.bind("<Motion>", self.hover)
+        self.canvas.bind("<Button-1>", lambda e: self.run(self.row_at(e.y)))
         self.text.trace_add("write", lambda *_: self.refresh())
         root.bind("<Escape>", lambda _e: self.close())
         root.bind("<Down>", lambda _e: self.move(1))
         root.bind("<Up>", lambda _e: self.move(-1))
         root.bind("<Return>", lambda _e: self.run(self.at))
         root.bind("<FocusOut>", lambda _e: root.after(100, self.left))
+        self.paint()
         threading.Thread(target=_listen, args=(hotkeys or DEFAULT_HOTKEYS, self.events), daemon=True).start()
         root.after(20, self.poll)
+
+    def px(self, n: float) -> int:
+        return round(n * self.scale)
 
     def poll(self) -> None:
         while True:
@@ -109,23 +143,34 @@ class Palette:
                 raise SystemExit(1)
         self.root.after(20, self.poll)
 
+    def paint(self) -> None:
+        """Follow the Windows light or dark setting."""
+        self.c = c = DARK if win.dark_mode() else LIGHT
+        self.root.configure(bg=c["bg"], highlightthickness=1, highlightbackground=c["key"], highlightcolor=c["key"])
+        self.canvas.configure(bg=c["bg"])
+        self.entry.configure(bg=c["bg"], fg=c["fg"], insertbackground=c["hit"])
+        self.hint.configure(bg=c["bg"], fg=c["dim"])
+
     def open(self, hwnd: int) -> None:
         self.turn += 1
         turn, self.hwnd, self.commands, self.error = self.turn, hwnd, None, ""
+        self.app = short_title(win.title(hwnd))
 
         def job() -> None:
             try:
                 self.events.put(("read", turn, win.read(hwnd), ""))
             except Exception as e:  # an app can close or refuse while it is being read
-                self.events.put(("read", turn, [], f"Could not read this window ({type(e).__name__})"))
+                self.events.put(("read", turn, [], f"{self.words['unreadable']} ({type(e).__name__})"))
 
         self.pool.submit(job)
+        self.paint()
+        self.hint.configure(text=self.words["hint"].format(app=self.app or self.words["app"]))
         self.text.set("")
-        self.refresh()
         x = (self.root.winfo_screenwidth() - self.width) // 2
         self.root.geometry(f"+{x}+{self.root.winfo_screenheight() // 5}")
-        self.root.minsize(self.width, 1)
         self.root.deiconify()
+        self.root.update_idletasks()
+        win.round_corners(self.root.winfo_id())
         self.root.lift()
         self.root.focus_force()
         self.entry.focus_set()
@@ -144,36 +189,105 @@ class Palette:
             self.at = (self.at + step) % len(self.hits)
             self.draw()
 
+    def row_at(self, y: int) -> int:
+        i = (y - self.px(TOP)) // self.px(ROW_H)
+        return i if 0 <= i < len(self.hits) else -1
+
+    def hover(self, event) -> None:
+        i = self.row_at(event.y)
+        if i >= 0 and i != self.at:
+            self.at = i
+            self.draw()
+
     def refresh(self) -> None:
-        self.hits = search(self.text.get(), self.commands or [], len(self.rows))
+        typed, commands = self.text.get().strip(), self.commands or []
+        self.hits = (search(typed, commands, self.max_rows) if typed
+                     else suggest(commands, self.recent.get(self.app, []), self.max_rows))
         self.at = 0
+        if self.text.get():
+            self.hint.place_forget()
+        else:
+            self.hint.place(x=self.px(2), y=0, relheight=1)
         self.draw()
 
+    def fit(self, text: str, font, room: int) -> str:
+        if font.measure(text) <= room:
+            return text
+        while text and font.measure(text + "\u2026") > room:
+            text = text[:-1]
+        return text + "\u2026"
+
+    def pill(self, x0: int, y0: int, x1: int, y1: int, r: int, color: str) -> None:
+        points = (x0 + r, y0, x1 - r, y0, x1, y0, x1, y0 + r, x1, y1 - r, x1, y1,
+                  x1 - r, y1, x0 + r, y1, x0, y1, x0, y1 - r, x0, y0 + r, x0, y0)
+        self.canvas.create_polygon(points, smooth=True, fill=color, outline="")
+
     def draw(self) -> None:
-        for i, (frame, name, where) in enumerate(self.rows):
-            if i >= len(self.hits):
-                frame.pack_forget()
-                continue
-            cmd, bg = self.hits[i], ROW if i == self.at else BG
-            for w in (frame, name, where):
-                w.configure(bg=bg)
-            name.configure(text=cmd.name[:60], fg=(HIT if i == self.at else FG) if cmd.enabled else DIM)
-            side = cmd.keys or " > ".join(cmd.where)
-            where.configure(text=side[-40:] if cmd.enabled else "off")
-            frame.pack(fill="x", pady=(6 if i == 0 else 0, 0))
-        if self.commands is None:
-            self.note.configure(text="Reading the window")
-        elif self.error:
-            self.note.configure(text=self.error)
-        elif self.text.get() and not self.hits:
-            self.note.configure(text="Nothing by that name here")
-        else:
-            self.note.configure(text=f"{len(self.commands)} things to press here")
+        px, c, cv, w = self.px, self.c, self.canvas, self.words
+        cv.delete("all")
+        cv.create_line(0, 0, self.width, 0, fill=c["line"])
+        for i, cmd in enumerate(self.hits):
+            self.draw_row(cmd, px(TOP) + i * px(ROW_H), i == self.at)
+        y = px(TOP) + len(self.hits) * px(ROW_H)
+        if not self.hits:
+            message = (w["reading"] if self.commands is None else self.error or
+                       (w["none"] if self.text.get().strip() else w["empty"]))
+            cv.create_text(px(22), y + px(ROW_H) // 2, text=message, anchor="w", fill=c["dim"], font=self.mid)
+            y += px(ROW_H)
+        y += px(TOP)
+        cv.create_line(0, y, self.width, y, fill=c["line"])
+        middle = y + px(FOOT_H) // 2
+        x = px(22)
+        for key, does in (("\u2191\u2193", w["move"]), ("Enter", w["press"]), ("Esc", w["close"])):
+            x = self.draw_key(key, x, middle) + px(7)
+            cv.create_text(x, middle, text=does, anchor="w", fill=c["dim"], font=self.small)
+            x += self.small.measure(does) + px(16)
+        if self.commands:
+            cv.create_text(self.width - px(22), middle, text=w["count"].format(n=len(self.commands)), anchor="e",
+                           fill=c["dim"], font=self.small)
+        cv.configure(height=y + px(FOOT_H))
+
+    def draw_key(self, key: str, x: int, middle: int) -> int:
+        """Draw one key cap from x to the right and return where it ends."""
+        end = x + self.small.measure(key) + self.px(12)
+        self.pill(x, middle - self.px(10), end, middle + self.px(10), self.px(5), self.c["key"])
+        self.canvas.create_text((x + end) // 2, middle, text=key, fill=self.c["fg"], font=self.small)
+        return end
+
+    def draw_row(self, cmd: Command, y: int, chosen: bool) -> None:
+        px, c, cv = self.px, self.c, self.canvas
+        middle = y + px(ROW_H) // 2
+        if chosen:
+            self.pill(px(10), y + px(1), self.width - px(10), y + px(ROW_H) - px(1), px(8), c["row"])
+            cv.create_rectangle(px(10), middle - px(9), px(13), middle + px(9), fill=c["hit"], outline="")
+        right = self.width - px(22)
+        keys = [k.strip() for k in cmd.keys.split("+") if k.strip()] if len(cmd.keys) < 24 else []
+        for key in reversed(keys):
+            self.draw_key(key, right - self.small.measure(key) - px(12), middle)
+            right -= self.small.measure(key) + px(16)
+        side = self.words["off"] if not cmd.enabled else (
+            " \u203a ".join(cmd.where) or self.words.get(cmd.role, ""))
+        if side:
+            side = self.fit(side, self.small, px(220))
+            right -= px(6) if keys else 0
+            cv.create_text(right, middle, text=side, anchor="e", fill=c["dim"], font=self.small)
+            right -= self.small.measure(side)
+        x, name = px(24), self.fit(cmd.name, self.mid, right - px(24) - px(16))
+        typed = " ".join(self.text.get().lower().split())
+        at = name.lower().find(typed) if typed else -1
+        parts = [(name, False)] if at < 0 else [
+            (name[:at], False), (name[at:at + len(typed)], True), (name[at + len(typed):], False)]
+        for text, hit in parts:
+            color = c["dim"] if not cmd.enabled else c["hit"] if hit else c["fg"]
+            cv.create_text(x, middle, text=text, anchor="w", fill=color, font=self.mid)
+            x += self.mid.measure(text)
 
     def run(self, i: int) -> None:
-        if i >= len(self.hits) or not self.hits[i].enabled:
+        if not 0 <= i < len(self.hits) or not self.hits[i].enabled:
             return
         cmd, hwnd = self.hits[i], self.hwnd
+        seen = self.recent.setdefault(self.app, [])
+        self.recent[self.app] = [cmd.label, *(x for x in seen if x != cmd.label)][:3]
         self.close()
 
         def job() -> None:

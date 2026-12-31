@@ -97,6 +97,40 @@ def windows() -> list[tuple[int, str]]:
     return out
 
 
+def title(hwnd: int) -> str:
+    buf = ctypes.create_unicode_buffer(512)
+    _user32().GetWindowTextW(hwnd, buf, 512)
+    return buf.value
+
+
+def dark_mode() -> bool:
+    try:
+        import winreg
+
+        path = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path) as key:
+            return not winreg.QueryValueEx(key, "AppsUseLightTheme")[0]
+    except (ImportError, OSError):
+        return False
+
+
+def language() -> int:
+    """Primary language of the Windows display language. 0x12 is Korean."""
+    return ctypes.WinDLL("kernel32").GetUserDefaultUILanguage() & 0x3FF if sys.platform == "win32" else 0
+
+
+def round_corners(hwnd: int) -> None:
+    """Windows 11 look. Older versions ignore it."""
+    if sys.platform != "win32":
+        return
+    from ctypes import wintypes as w
+
+    top, value = _user32().GetAncestor(hwnd, GA_ROOT), ctypes.c_int(2)
+    dwm = ctypes.WinDLL("dwmapi")
+    dwm.DwmSetWindowAttribute.argtypes = [w.HWND, w.DWORD, ctypes.c_void_p, w.DWORD]
+    dwm.DwmSetWindowAttribute(top, 33, ctypes.byref(value), 4)
+
+
 def find_window(title: str) -> int:
     for hwnd, text in windows():
         if title.lower() in text.lower():
