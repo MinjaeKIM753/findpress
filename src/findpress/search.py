@@ -94,19 +94,22 @@ def score(query: str, cmd: Command) -> int:
     return max(best - cost, 1)
 
 
+def _says(sentence: str, name: str) -> bool:
+    # Korean particles follow a name directly, so only Latin names need a word end.
+    end = r"(?![a-z0-9])" if name[-1].isascii() else ""
+    return bool(re.search(r"(?<!\w)" + re.escape(name) + end, sentence))
+
+
 def mentioned(text: str, commands: list[Command]) -> list[tuple[int, int, Command]]:
     """For a pasted sentence such as 'Click "Enable APIs" at the top': buttons it names, longest name first."""
     q, out = norm(text), []
     if " " not in q:
         return out
     for i, c in enumerate(commands):
-        name = norm(c.name)
-        if c.unnamed or len(name) < 2:
-            continue
-        # Korean particles follow a name directly, so only Latin names need a word end.
-        end = r"(?![a-z0-9])" if name[-1].isascii() else ""
-        if re.search(r"(?<!\w)" + re.escape(name) + end, q):
-            out.append((len(name) - ROLE_COST.get(c.role, 0) // 4, i, c))
+        said = [n for n in map(norm, (c.name, *c.aliases)) if len(n) > 1 and _says(q, n)]
+        if said:
+            # A guessed icon name such as "more" is also an ordinary word. A real name goes first.
+            out.append((max(map(len, said)) - ROLE_COST.get(c.role, 0) // 4 - 5 * c.unnamed, i, c))
     return out
 
 
@@ -121,7 +124,7 @@ def shown_name(query: str, cmd: Command) -> str:
 
 def search(query: str, commands: list[Command], limit: int = 8) -> list[Command]:
     hits = [(score(query, c), i, c) for i, c in enumerate(commands)]
-    hits = [h for h in hits if h[0] > 0] or mentioned(query, commands)
+    hits = [h for h in hits if h[0] > 0] or [(max(n, 1), i, c) for n, i, c in mentioned(query, commands)]
     hits.sort(key=lambda h: (-h[0], len(h[2].name), h[1]))
     return [c for _, _, c in hits[:limit]]
 

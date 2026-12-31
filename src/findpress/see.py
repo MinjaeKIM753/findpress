@@ -108,12 +108,17 @@ def words_to_phrases(lines: list[list[tuple[str, float, float, float, float]]]) 
              round(max(w[3] for w in g)), round(max(w[4] for w in g)))) for g in out]
 
 
+def _engine():
+    from winrt.windows.media.ocr import OcrEngine
+
+    return OcrEngine.try_create_from_user_profile_languages()
+
+
 def available() -> bool:
     try:
-        from winrt.windows.media.ocr import OcrEngine
+        return _engine() is not None
     except ImportError:
         return False
-    return OcrEngine.try_create_from_user_profile_languages() is not None
 
 
 def phrases(hwnd: int) -> list[tuple[str, tuple[int, int, int, int]]]:
@@ -123,7 +128,7 @@ def phrases(hwnd: int) -> list[tuple[str, tuple[int, int, int, int]]]:
     from winrt.windows.storage.streams import DataWriter
 
     win._api()  # this thread needs COM
-    engine = OcrEngine.try_create_from_user_profile_languages()
+    engine = _engine()
     if engine is None:
         return []
     with _lock:

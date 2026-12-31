@@ -8,3 +8,5 @@ CASES = {
     "pointer-events": "Pin message", "label-checkbox": "Dark mode", "row-a": "Remove Invoice A",
     "row-b": "Remove Invoice B", "canvas": "Rotate canvas", "below-fold": "Delete workspace",
 }
+# Only a drawing, with nothing said about it anywhere. The MCP server shows these to the AI as pictures.
+NEED_EYES = {"icon-background", "icon-bare"}

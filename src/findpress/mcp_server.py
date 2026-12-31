@@ -7,6 +7,7 @@ import sys
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver import Image
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
 from . import see, win
@@ -28,12 +29,15 @@ def build(allow_press: bool = False) -> MCPServer:
 
     def pick(window: str) -> int:
         if window:
-            return win.find_window(window)
+            try:
+                return win.find_window(window)
+            except LookupError as e:
+                raise ToolError(f"{e}. Call `windows` to see the titles.") from e
         front = win.app_name(win.foreground())
         for hwnd, _ in win.windows():  # front to back: the first one that is not the AI app itself
             if win.app_name(hwnd) not in (front, "explorer.exe") and not win._user32().IsIconic(hwnd):
                 return hwnd
-        raise LookupError("no other window is open")
+        raise ToolError("no other window is open")
 
     def load(window: str) -> tuple[int, list[Command]]:
         hwnd = pick(window)
@@ -76,12 +80,15 @@ def build(allow_press: bool = False) -> MCPServer:
             x0, y0, x1, y1 = c.rect
             if c.unnamed and not c.offscreen and 0 < x1 - x0 <= 200 and 0 < y1 - y0 <= 200 and len(out) < 48:
                 out += [f"{key} {c.name}", Image(data=see.png(picture, (x0 - 4, y0 - 4, x1 + 4, y1 + 4)), format="png")]
+        away = sum(c.unnamed and c.offscreen for c in state["commands"].values())
+        if away:
+            out.append(f"{away} more are scrolled out of view.")
         return out or ["Every button here has a name. Use `buttons`."]
 
     def place(key: str) -> tuple[Command, tuple, str]:
         c = state["commands"].get(key)
         if c is None:
-            raise LookupError(f"no {key}. Ids change every time a window is read. Call `buttons` again.")
+            raise ToolError(f"no {key}. Ids change every time a window is read. Call `buttons` again.")
         rect, first = win.where_is(c), ""
         if rect[2] <= rect[0] and c.where:  # inside a closed menu: point at the menu
             top = next((m for m in state["commands"].values() if m.name == c.where[0] and m.rect[2] > m.rect[0]), None)
@@ -116,7 +123,7 @@ def build(allow_press: bool = False) -> MCPServer:
             """Press a button for the person. Only when they asked you to press it."""
             c = state["commands"].get(id)
             if c is None:
-                raise LookupError(f"no {id}. Call `buttons` again.")
+                raise ToolError(f"no {id}. Call `buttons` again.")
             if not c.enabled:
                 return f"{c.label} is switched off right now."
             win.focus(state["hwnd"])

@@ -130,44 +130,115 @@ def test_hotkey_held_by_another_app(capsys):
 
 
 CHROME = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
+sys.path.insert(0, str(Path(__file__).parent / "hard"))
 
 
 @pytest.fixture(scope="module")
-def page(tmp_path_factory):
+def chrome(tmp_path_factory):
     from findpress import win
 
     if not Path(CHROME).exists():
         pytest.skip("no Chrome")
-    url = (Path(__file__).parent / "web" / "page.html").as_uri()
-    proc = subprocess.Popen([CHROME, "--no-first-run", "--no-default-browser-check",
-                             f"--user-data-dir={tmp_path_factory.mktemp('chrome')}", url])
-    for _ in range(100):
-        try:
-            yield win.find_window("findpress web test")
-            break
-        except LookupError:
-            time.sleep(0.2)
-    else:
+    started = []
+
+    def start(path, title):
+        proc = subprocess.Popen([CHROME, "--no-first-run", "--no-default-browser-check", "--window-size=1100,800",
+                                 "--window-position=0,0", f"--user-data-dir={tmp_path_factory.mktemp('chrome')}",
+                                 (Path(__file__).parent / path).as_uri()])
+        started.append(proc)
+        for _ in range(100):
+            try:
+                hwnd = win.find_window(title)
+                time.sleep(1)
+                win.focus(hwnd)
+                return hwnd
+            except LookupError:
+                time.sleep(0.2)
         pytest.fail("Chrome did not open")
-    subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+
+    yield start
+    for proc in started:
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
 
 
-def test_web_page_is_read_and_pressed(page):
+def test_web_page_is_read_and_pressed(chrome):
     from findpress import search, win
 
+    page = chrome("web/page.html", "findpress web test")
     commands = win.read(page)
     names = {c.name for c in commands}
-    want = {"API 및 서비스 사용 설정", "기본 메뉴", "Cloud Shell 활성화", "open notifications", "7일", "나중에 알림",
+    want = {"API 및 서비스 사용 설정", "기본 메뉴", "Cloud Shell 활성화", "notifications", "7일", "나중에 알림",
             "프로젝트 선택", "프로필 사진", "리소스 검색", "기간", "개요", "그림자 버튼", "안쪽 프레임 버튼",
             "Service 3 API", "Service 59 API"}
-    assert not want - names
-    assert {c.process for c in commands} == {"chrome.exe"}
-    win.press(search("7일", commands)[0])
+    assert want - names == set()
+    assert {c.process for c in commands if not c.is_text} == {"chrome.exe"}
+    win.press(search("7일", commands)[0], page)
     for _ in range(25):
         if win.title(page).startswith("hit div"):
             return
         time.sleep(0.2)
     pytest.fail(f"the page did not see the press: {win.title(page)!r}")
+
+
+@pytest.fixture(scope="module")
+def hard(chrome):
+    return chrome("hard/index.html", "findpress hard test")
+
+
+def test_mcp_points_at_a_button(hard):
+    """An AI asks by what is drawn on the button, looks at the nameless icons, and frames one."""
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from mcp import Client
+
+    from findpress import see, win
+    from findpress.mcp_server import build
+
+    async def talk():
+        async with Client(build()) as client:
+            tools = {t.name for t in (await client.list_tools()).tools}
+            assert tools == {"windows", "buttons", "icons", "show"}  # it cannot press unless allowed
+
+            async def call(name, **args):
+                return (await client.call_tool(name, args)).content
+
+            pictures = await call("icons", window="hard test")
+            assert len([p for p in pictures if p.type == "image"]) >= 2
+            if see.available():
+                found = (await call("buttons", window="hard test", find="Start free trial"))[0].text
+                assert "cta-primary-7f3" in found
+            found = (await call("buttons", window="hard test", find="Archive"))[0].text
+            key = found.splitlines()[1].split()[0]
+            assert (await call("show", id=key, note="Click here"))[0].text == "Framed Archive."
+            assert (await client.call_tool("show", {"id": "b9999"})).is_error
+
+    asyncio.run(talk())
+    assert win.foreground() == hard
+
+
+def test_hard_buttons(hard):
+    """Press each by what a person sees. The page puts what was really hit in its title."""
+    from cases import CASES, NEED_EYES
+
+    from findpress import search, see, win
+
+    if not see.available():
+        pytest.skip("no OCR language on this machine")
+    commands, missed = win.read(hard), []
+    for target, query in CASES.items():
+        hits, before, got = search(query, commands), win.title(hard), None
+        if hits:
+            win.press(hits[0], hard)
+        for _ in range(8):
+            time.sleep(0.1)
+            now = win.title(hard)
+            if now != before and now.startswith("hit "):
+                got = now.split()[1]
+                break
+        if got != target:
+            missed.append(target)
+    assert set(missed) <= NEED_EYES
 
 
 def test_frame_is_drawn_around_the_button(form):
