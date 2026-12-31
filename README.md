@@ -39,18 +39,13 @@ python -m venv $HOME\findpress-env
 & $HOME\findpress-env\Scripts\pip install "findpress[mcp] @ git+https://github.com/MinjaeKIM753/findpress"
 ```
 
-**Claude Desktop:** Settings > Developer > Edit Config, add this with your own user name, then quit and reopen the app.
+**Claude Desktop:** run this, then quit the app when it asks and open it again.
 
-```json
-{
-  "mcpServers": {
-    "findpress": {
-      "command": "C:\\Users\\YOU\\findpress-env\\Scripts\\findpress.exe",
-      "args": ["mcp"]
-    }
-  }
-}
+```powershell
+& $HOME\findpress-env\Scripts\findpress connect
 ```
+
+It adds one entry to the app's settings file, keeps your other servers, and leaves a backup beside it.
 
 **Claude Code:** `claude mcp add findpress -- $HOME\findpress-env\Scripts\findpress.exe mcp`
 

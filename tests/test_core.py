@@ -204,3 +204,34 @@ def test_same_name_is_told_apart_by_the_text_beside_it():
 def test_ocr_line_is_cut_between_buttons():
     line = [("Sign", 10, 0, 40, 20), ("out", 45, 0, 70, 20), ("Archive", 120, 0, 180, 20)]
     assert [t for t, _ in words_to_phrases([line])] == ["Sign out", "Archive"]
+
+
+def test_connect_keeps_other_servers_and_a_backup(tmp_path):
+    from findpress.connect import NAME, add, config_files
+
+    packaged = tmp_path / "local/Packages/Claude_abc/LocalCache/Roaming/Claude"
+    roaming = tmp_path / "roaming/Claude"
+    packaged.mkdir(parents=True)
+    roaming.mkdir(parents=True)
+    old = '\ufeff{"mcpServers": {"other": {"command": "x"}}, "theme": "어둡게"}'
+    (roaming / NAME).write_text(old, encoding="utf-8")
+    files = config_files({"LOCALAPPDATA": str(tmp_path / "local"), "APPDATA": str(tmp_path / "roaming")})
+    assert files == [packaged / NAME, roaming / NAME]
+    exe = r"C:\Users\me\findpress-env\Scripts\findpress.exe"
+    assert [add(f, exe) for f in files] == ["added", "added"]
+    new = json.loads((roaming / NAME).read_text(encoding="utf-8"))
+    assert new["theme"] == "어둡게" and new["mcpServers"]["other"] == {"command": "x"}
+    assert new["mcpServers"]["findpress"] == {"command": exe, "args": ["mcp"]}
+    assert (roaming / (NAME + ".before-findpress")).read_text(encoding="utf-8") == old
+    assert add(roaming / NAME, exe) == "already there"
+
+
+@pytest.mark.parametrize("broken", ["{ not json", "[]", '{"mcpServers": []}'])
+def test_connect_leaves_a_broken_file_alone(tmp_path, broken):
+    from findpress.connect import add
+
+    f = tmp_path / "c.json"
+    f.write_text(broken, encoding="utf-8")
+    with pytest.raises(ValueError):
+        add(f, "x")
+    assert f.read_text(encoding="utf-8") == broken

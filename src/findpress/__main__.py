@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check", help="how well each open app can be read (app names and counts only)")
     m = sub.add_parser("mcp", help="let an AI app point at buttons on your screen")
     m.add_argument("--allow-press", action="store_true", help="also let it press them")
+    sub.add_parser("connect", help="add findpress to the Claude desktop app")
     d = sub.add_parser("frame", help="draw a frame on the screen (used by mcp)")
     d.add_argument("rect", type=int, nargs=4)
     d.add_argument("--note", default="")
@@ -49,6 +50,9 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         build(a.allow_press).run()
         return 0
+    elif a.cmd == "connect":
+        from .connect import main as connect
+        return connect()
     elif a.cmd == "frame":
         from .frame import main as frame
         frame(tuple(a.rect), a.note, a.seconds)

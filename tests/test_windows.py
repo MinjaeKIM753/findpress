@@ -284,3 +284,21 @@ def test_mcp_over_stdio(hard):
             assert shown.content[0].text == "Framed Archive."
 
     asyncio.run(talk())
+
+
+def test_connect_command(tmp_path):
+    """Run the real program; what it writes must be a command that starts."""
+    pytest.importorskip("mcp")
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    folder = tmp_path / "local/Packages/Claude_abc/LocalCache/Roaming/Claude"
+    folder.mkdir(parents=True)
+    env = {**os.environ, "LOCALAPPDATA": str(tmp_path / "local"), "APPDATA": str(tmp_path / "none")}
+    done = subprocess.run([sys.executable, "-m", "findpress", "connect"], env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stdout + done.stderr
+    entry = json.loads((folder / "claude_desktop_config.json").read_text(encoding="utf-8"))["mcpServers"]["findpress"]
+    assert Path(entry["command"]).is_file() and entry["args"] == ["mcp"]
