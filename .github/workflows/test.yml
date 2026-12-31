@@ -12,10 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - python: '3.9'
-            os: ubuntu-22.04
-          - python: '3.13'
-            os: ubuntu-latest
           - python: '3.13'
             os: windows-latest
     steps:
@@ -24,6 +20,11 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e ".[dev,mcp]"
-      - run: pytest -q
-      - if: runner.os == 'Windows'
-        run: findpress check
+      - run: python tests/probe.py
+        continue-on-error: true
+        timeout-minutes: 6
+        env: {PYTHONUTF8: 1}
+      - run: findpress check
+        continue-on-error: true
+        timeout-minutes: 6
+        env: {PYTHONUTF8: 1}

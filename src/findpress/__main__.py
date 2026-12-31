@@ -59,6 +59,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     else:
         if a.cmd == "check":
+            from . import see
+            print(f"text on screen (OCR): {see.language() or 'not available'}")
             print(f"{'app':<28}{'to press':>9}{'named':>8}{'ms':>7}")
             for hwnd, _ in win.windows():
                 start = time.perf_counter()
